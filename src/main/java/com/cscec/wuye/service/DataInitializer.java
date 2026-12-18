@@ -58,6 +58,9 @@ final class DataInitializer {
             return tables;
         }
         String password = config.get("app.bootstrapAdminPassword");
+        if (password.isBlank() || password.length() < 12) {
+            throw new IllegalStateException("首次初始化正式数据库需设置至少 12 位的 APP_BOOTSTRAP_ADMIN_PASSWORD");
+        }
         disableMigrationUsers(tables);
         Map<String, Object> admin = new LinkedHashMap<>(Map.of(
                 "id", "U001", "username", "manager", "role", "ADMIN", "name", "管理员",

@@ -1,5 +1,7 @@
 package com.cscec.wuye.service;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,8 +59,31 @@ final class AccessAdministration {
             case "users" -> validateUser(row, previous);
             case "roles" -> validateRole(row, previous);
             case "positions" -> validatePosition(row);
+            case "library" -> validateDocumentRoles(row);
             default -> { }
         }
+    }
+
+    /** An optional role restriction narrows the existing module and project checks. */
+    boolean mayReadDocument(Map<String, Object> row, Map<String, Object> user, OrganizationAccess hierarchy) {
+        if (BusinessService.isAdmin(user) || row.get("allowedRoles") == null) return true;
+        if (!(row.get("allowedRoles") instanceof List<?> allowed)) return false;
+        if (allowed.isEmpty()) return true;
+        if (legacyAccess(user)) {
+            return store.table("roles").stream().anyMatch(role -> "USER".equals(role.get("roleCode"))
+                    && enabled(role) && allowed.contains(role.get("id")));
+        }
+        String project = str(row.get("projectId"));
+        return roleIds(user, project.isBlank() ? null : project, hierarchy).stream().anyMatch(allowed::contains);
+    }
+
+    private void validateDocumentRoles(Map<String, Object> row) {
+        if (row.get("allowedRoles") == null) return;
+        if (!(row.get("allowedRoles") instanceof List<?> ids)) throw new IllegalArgumentException("可访问角色应为角色编号列表");
+        for (Object id : ids) {
+            if (!(id instanceof String key) || key.isBlank() || role(key).isEmpty()) throw new IllegalArgumentException("请选择有效的可访问角色");
+        }
+        row.put("allowedRoles", ids.stream().distinct().toList());
     }
 
     private void validateOrganization(String module, Map<String, Object> row, Map<String, Object> previous) {
@@ -82,7 +107,48 @@ final class AccessAdministration {
         }
         row.put("parentId", parentId);
         row.put("parentName", str(parent.get("name")));
+        if (OrganizationAccess.PROJECT.equals(type)) {
+            row.remove("branchId");
+            row.put("branch", OrganizationAccess.BRANCH.equals(parent.get("type")) ? parent.get("name") : "");
+            validateProject(row, previous);
+        }
         validateStatus(row);
+    }
+
+    /** Keep legacy partial projects editable. Validate the supplied fields on both import and manual entry. */
+    private static void validateProject(Map<String, Object> row, Map<String, Object> previous) {
+        for (String key : List.of("buildingArea", "workerAverage", "contractDuration", "contractAmount", "radius",
+                "longitude", "latitude")) {
+            String text = str(row.get(key)).trim();
+            if (text.isEmpty() || previous != null && text.equals(str(previous.get(key)))) continue;
+            double value;
+            try {
+                value = Double.parseDouble(text);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("项目数值格式不正确");
+            }
+            boolean valid = switch (key) {
+                case "longitude" -> Math.abs(value) <= 180;
+                case "latitude" -> Math.abs(value) <= 90;
+                case "radius" -> value >= 50;
+                default -> value >= 0;
+            };
+            if (!Double.isFinite(value) || !valid) throw new IllegalArgumentException("请检查项目面积、人数、工期、合同金额及坐标范围");
+            row.put(key, value);
+        }
+        try {
+            for (String key : List.of("entryDate", "startDate", "endDate")) {
+                String date = str(row.get(key));
+                if (!date.isEmpty() && (previous == null || !date.equals(previous.get(key)))) LocalDate.parse(date);
+            }
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("项目日期须为有效的年-月-日");
+        }
+        String start = str(row.get("startDate")), end = str(row.get("endDate"));
+        if (!start.isEmpty() && !end.isEmpty() && start.compareTo(end) > 0
+                && (previous == null || !start.equals(previous.get("startDate")) || !end.equals(previous.get("endDate")))) {
+            throw new IllegalArgumentException("项目竣工日期不能早于开工日期");
+        }
     }
 
     private void validateUser(Map<String, Object> row, Map<String, Object> previous) {

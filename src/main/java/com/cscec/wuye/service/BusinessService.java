@@ -10,14 +10,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -39,7 +39,8 @@ public final class BusinessService {
     public static final Set<String> WORKFLOW_MODULES = Set.of("plans", "purchases", "materialPayments", "salaryPayments",
             "utilityPayments", "wastePayments", "miscPayments", "bonusRequests", "cashierPayments", "attendanceCorrections",
             "leaves", "qualityChecks", "propertyAssessments", "ciAssessments", "securityAssessments", "unitAssessments",
-            "pointsAssessments", "profitDistributions");
+            "pointsAssessments", "staffAssessments", "profitDistributions", "revenueNew", "revenueOld",
+            "subcontractFees", "ciSavings", "securityCosts", "responsibilities");
     public static final Set<String> PAYMENT_MODULES = Set.of("materialPayments", "salaryPayments", "utilityPayments",
             "wastePayments", "miscPayments", "cashierPayments");
     private static final Set<String> ALL_MODULES = Set.of("users", "roles", "positions", "permissionLibrary", "permissionSettings",
@@ -52,11 +53,14 @@ public final class BusinessService {
             "subcontractFees", "ciSavings", "ciAssessments", "securityCosts", "securityAssessments", "propertyContracts",
             "ciContracts", "securityContracts", "responsibilities", "library", "qualityChecks", "operationSummary", "purchaseSummary",
             "receiptSummary", "paymentSummary", "canteenSummary", "supermarketSummary", "subcontractSummary", "ciSummary",
-            "securitySummary", "redBlackList", "projects");
+            "securitySummary", "redBlackList", "redBlackEntries", "satisfactionSurveys", "staffAssessments", "projects");
     private static final Set<String> DASHBOARDS = Set.of("companyDashboard", "branchDashboard", "projectDashboard");
     private static final Set<String> GRANTABLE_MODULES = grantableModules();
     private static final Set<String> METADATA_FIELDS = Set.of("_module", "id", "createdAt", "updatedAt", "managedAccess",
-            "createdBy", "createdName", "billNo", "passwordHash", "filePath", "fileSize", "photoPath", "photoSize");
+            "createdBy", "createdName", "billNo", "passwordHash", "filePath", "fileSize", "photoPath", "photoSize",
+            "voucherName", "voucherContent", "voucherPath", "voucherSize", "voucherUploadedAt", "voucherUploadedBy",
+            "noticePath", "noticeSize", "estimatePath", "estimateSize");
+    private static final List<String> ATTACHMENTS = List.of("file", "photo", "notice", "estimate");
     private static final Set<String> WORKFLOW_FIELDS = Set.of("status", "approvalStatus", "currentNode",
             "workflowInstanceId", "submittedAt", "approvedAt", "approver", "approverName", "currentApprover",
             "approvalComment", "paidAt", "orderNo", "receiptNo");
@@ -65,6 +69,7 @@ public final class BusinessService {
     private final Path uploadDir;
     private final BusinessRecordDao database;
     private final WorkflowService workflow;
+    private final WorkflowCatalog catalog;
     private final AccessAdministration access = new AccessAdministration(this);
     private Map<String, List<Map<String, Object>>> tables;
 
@@ -72,7 +77,9 @@ public final class BusinessService {
         uploadDir = directory.toAbsolutePath().normalize().resolve("uploads");
         Files.createDirectories(uploadDir);
         this.database = database;
-        workflow = new WorkflowService(new WorkflowDao(database), access);
+        WorkflowDao workflowDao = new WorkflowDao(database);
+        workflow = new WorkflowService(workflowDao, access);
+        catalog = new WorkflowCatalog(this, workflow, workflowDao);
         tables = DataInitializer.load(database, config, directory);
         workflow.initialize(this);
     }
@@ -143,20 +150,23 @@ public final class BusinessService {
         identity.put("organizationId", hierarchy.accountOrganization(user));
         result.put("user", identity);
         result.put("allowedModules", modules);
+        Map<String, Set<String>> scopes = new LinkedHashMap<>();
         if (!isAdmin(user)) {
-            Map<String, Set<String>> scopes = new LinkedHashMap<>();
             for (String module : modules) scopes.put(module, projectScope(module, user, hierarchy));
             result.put("moduleProjects", scopes);
         }
         List<Map<String, Object>> organizations = listRows("organizations", user, RecordFilter.NONE);
         List<Map<String, Object>> directory = isAdmin(user) ? organizations
-                : organizations.stream().map(row -> fields(row, "id", "name", "type", "parentId", "parentName", "branch", "companyName")).toList();
+                : organizations.stream().map(row -> fields(row, "id", "name", "type", "parentId", "parentName", "branch", "branchId", "companyName")).toList();
         result.put("organizations", directory);
         result.put("projects", directory.stream().filter(row -> OrganizationAccess.PROJECT.equals(row.get("type"))).toList());
+        if (modules.contains("plans")) {
+            result.put("planReminders", planReminders(organizations, hierarchy, scopes.get("plans"), table("plans"), LocalDate.now()));
+        }
         result.put("suppliers", references("materialSuppliers", user, modules, Set.of("purchases", "supplierMatches", "materialPrices"), "id", "name", "contact", "phone"));
         result.put("employees", references("employees", user, modules,
-                Set.of("salaryPayments", "bonusRequests", "attendance", "attendanceCorrections", "leaves", "attendanceStats"),
-                "id", "name", "projectId", "employmentStatus").stream()
+                Set.of("salaryPayments", "bonusRequests", "attendance", "attendanceCorrections", "leaves", "attendanceStats", "staffAssessments"),
+                "id", "name", "projectId", "category", "employmentStatus").stream()
                 .filter(row -> !"离职".equals(str(row.get("employmentStatus")))).toList());
         result.put("accounts", references("accounts", user, modules, PAYMENT_MODULES, "id", "accountName", "projectId"));
         result.put("purchases", references("purchases", user, modules, Set.of("materialPayments"),
@@ -167,10 +177,46 @@ public final class BusinessService {
             result.put("roleDirectory", table("roles").stream().map(row -> fields(row, "id", "name", "status", "roleCode", "organizationType", "modules")).toList());
             result.put("userDirectory", listRows("users", user, RecordFilter.NONE).stream()
                     .map(row -> fields(row, "id", "name", "username", "organizationId", "status")).toList());
+        } else if (modules.contains("library")) {
+            result.put("roleDirectory", table("roles").stream().filter(AccessAdministration::enabled)
+                    .filter(role -> "USER".equals(role.get("roleCode")) ? legacyModules().contains("library")
+                            : roleModules(str(role.get("id"))).contains("library"))
+                    .map(row -> fields(row, "id", "name")).toList());
         }
         result.put("unread", todos(user, "todo").size());
         result.put("serverTime", now());
         return result;
+    }
+
+    /** 进场超过 15 天仍未提交方案的项目。如有草稿或退回的方案，提示继续编辑。 */
+    static List<Map<String, String>> planReminders(List<Map<String, Object>> organizations, OrganizationAccess hierarchy,
+                                                   Set<String> scope, List<Map<String, Object>> plans, LocalDate today) {
+        Map<String, String> drafts = new LinkedHashMap<>();
+        for (var plan : plans) {
+            String project = str(plan.get("projectId"));
+            if (Set.of("待审批", "已审批", "已通过").contains(str(plan.get("status")))) {
+                drafts.put(project, "");
+            } else {
+                drafts.putIfAbsent(project, str(plan.get("id")));
+            }
+        }
+        List<Map<String, String>> reminders = new ArrayList<>();
+        for (var row : organizations) {
+            if (!OrganizationAccess.PROJECT.equals(row.get("type"))) continue;
+            String project = str(row.get("id"));
+            if ((scope != null && !scope.contains(project)) || !hierarchy.isActive(project)) continue;
+            if ("".equals(drafts.get(project))) continue;
+            String entryDate = str(row.get("entryDate"));
+            if (entryDate.isBlank()) continue;
+            try {
+                if (LocalDate.parse(entryDate).isBefore(today.minusDays(15))) {
+                    reminders.add(Map.of("projectId", project, "draftId", drafts.getOrDefault(project, "")));
+                }
+            } catch (DateTimeParseException ignored) {
+                // 旧台账可能没有有效的进场日期，不影响其他项目与登录。
+            }
+        }
+        return reminders;
     }
 
     private static Map<String, Object> fields(Map<String, Object> row, String... keys) {
@@ -204,10 +250,10 @@ public final class BusinessService {
 
     public synchronized List<Map<String, Object>> list(String module, Map<String, Object> user, RecordFilter filter) throws IOException {
         checkAccess(module, user, false);
-        if ("workflowNodes".equals(module)) return filterRows(workflow.configurableNodes(), filter);
-        if ("permissionSettings".equals(module)) return filterRows(permissionSettings(), filter);
-        if ("permissionLibrary".equals(module)) return filterRows(GRANTABLE_MODULES.stream()
-                .map(key -> Map.<String, Object>of("id", key, "code", key, "module", key)).toList(), filter);
+        if ("workflowNodes".equals(module)) return filter.apply(workflow.configurableNodes());
+        if ("permissionSettings".equals(module)) return filter.apply(permissionSettings());
+        if ("permissionLibrary".equals(module)) return filter.apply(GRANTABLE_MODULES.stream()
+                .map(key -> Map.<String, Object>of("id", key, "code", key, "module", key)).toList());
         return listRows(module, user, filter);
     }
 
@@ -220,56 +266,18 @@ public final class BusinessService {
                 .filter(row -> !"projects".equals(module) || OrganizationAccess.PROJECT.equals(row.get("type")))
                 .filter(row -> isAdmin(user) || !"projects".equals(module) || projects.contains(str(row.get("id"))))
                 .filter(row -> isAdmin(user) || inScope(storage, row, home, projects, hierarchy))
+                .filter(row -> !"library".equals(module) || access.mayReadDocument(row, user, hierarchy))
                 .map(row -> describe(storage, row, hierarchy)).toList();
-        return filterRows(rows, filter);
-    }
-
-    private List<Map<String, Object>> filterRows(List<Map<String, Object>> rows, RecordFilter filter) {
-        String keyword = str(filter.keyword()).trim().toLowerCase(Locale.ROOT);
-        String projectId = str(filter.projectId());
-        String status = str(filter.status());
-        String month = str(filter.month());
-        return rows.stream()
-                .filter(row -> projectId.isEmpty() || projectId.equals(str(row.get("projectId"))))
-                .filter(row -> status.isEmpty() || status.equals(str(row.get("status"))))
-                .filter(row -> month.isEmpty() || BusinessRules.month(row).startsWith(month))
-                .filter(row -> filter.fields().entrySet().stream().allMatch(entry -> fieldMatches(row, entry.getKey(), entry.getValue())))
-                .filter(row -> keyword.isEmpty() || row.entrySet().stream()
-                        .filter(entry -> !Set.of("passwordHash", "filePath", "fileContent").contains(entry.getKey()))
-                        .anyMatch(entry -> str(entry.getValue()).toLowerCase(Locale.ROOT).contains(keyword)))
-                .sorted(sortOrder(str(filter.fields().get("sort"))))
-                .collect(Collectors.toCollection(ArrayList::new));
+        return filter.apply(rows);
     }
 
     static boolean fieldMatches(Map<String, Object> row, String key, String expected) {
-        if ("sort".equals(key)) return true;
-        int split = key.indexOf('_');
-        String op = split > 0 ? key.substring(0, split) : "";
-        String field = split > 0 ? key.substring(split + 1) : key;
-        String value = str(row.get(field));
-        return switch (op) {
-            case "eq" -> value.equals(expected);
-            case "like" -> value.toLowerCase(Locale.ROOT).contains(expected.toLowerCase(Locale.ROOT));
-            case "from" -> !value.isEmpty() && value.compareTo(expected) >= 0;
-            case "to" -> !value.isEmpty() && value.substring(0, Math.min(value.length(), expected.length())).compareTo(expected) <= 0;
-            case "in" -> Set.of(expected.split(",")).contains(value);
-            default -> Set.of("name", "username", "phone").contains(key)
-                    ? value.toLowerCase(Locale.ROOT).contains(expected.toLowerCase(Locale.ROOT))
-                    : value.equals(expected);
-        };
+        return RecordFilter.fieldMatches(row, key, expected);
     }
 
     /** sort = "field:asc" or "field:desc"; defaults to newest first. Numeric values compare numerically. */
     static Comparator<Map<String, Object>> sortOrder(String sort) {
-        Comparator<Map<String, Object>> newest = Comparator.comparing((Map<String, Object> row) -> str(row.get("createdAt"))).reversed();
-        if (sort.isBlank() || !sort.matches("[A-Za-z][A-Za-z0-9]{0,63}:(asc|desc)")) return newest;
-        String field = sort.substring(0, sort.indexOf(':'));
-        Comparator<Map<String, Object>> order = (left, right) -> {
-            Object a = left.get(field), b = right.get(field);
-            if (a instanceof Number x && b instanceof Number y) return Double.compare(x.doubleValue(), y.doubleValue());
-            return str(a).compareTo(str(b));
-        };
-        return (sort.endsWith(":desc") ? order.reversed() : order).thenComparing(newest);
+        return RecordFilter.sortOrder(sort);
     }
 
     private static boolean inScope(String module, Map<String, Object> row, String home, Set<String> projects, OrganizationAccess hierarchy) {
@@ -284,6 +292,17 @@ public final class BusinessService {
     private Map<String, Object> describe(String module, Map<String, Object> row, OrganizationAccess hierarchy) {
         if ("organizations".equals(module)) return hierarchy.describe(sanitize(row, module));
         Map<String, Object> result = sanitize(row, module);
+        hierarchy.describeProject(result);
+        FinanceRules.describe(module, result);
+        if (Set.of("attendance", "attendanceCorrections", "salaryPayments", "bonusRequests", "leaves").contains(module)
+                && !str(row.get("employeeId")).isEmpty()) {
+            table("employees").stream().filter(person -> row.get("employeeId").equals(person.get("id"))
+                    && str(row.get("projectId")).equals(str(person.get("projectId")))).findFirst().ifPresent(person -> {
+                result.put("employeeName", person.get("name"));
+                result.putIfAbsent("position", person.get("category"));
+                result.putIfAbsent("category", person.get("category"));
+            });
+        }
         if ("users".equals(module)) result.put("organizationId", hierarchy.accountOrganization(row));
         if ("positions".equals(module) && row.containsKey("userId")) {
             table("users").stream().filter(account -> row.get("userId").equals(account.get("id"))).findFirst()
@@ -296,31 +315,36 @@ public final class BusinessService {
     private Map<String, Object> sanitize(Map<String, Object> row, String module) {
         Map<String, Object> result = new LinkedHashMap<>(row);
         result.remove("passwordHash");
-        result.remove("filePath");
-        result.remove("fileContent");
-        result.remove("photoPath");
-        result.remove("photoContent");
+        for (String kind : ATTACHMENTS) {
+            result.remove(kind + "Path");
+            result.remove(kind + "Content");
+        }
+        result.remove("voucherPath");
+        result.remove("voucherContent");
         result.remove("password");
         return result;
     }
 
     public synchronized Map<String, Object> create(String module, Map<String, Object> values, Map<String, Object> user) throws IOException {
         checkAccess(module, user, true);
-        if (Set.of("workflowNodes", "permissionSettings").contains(module)) throw new IllegalArgumentException("请编辑现有配置");
+        if ("workflowNodes".equals(module)) return catalog.saveNode("", values, user);
+        if ("permissionSettings".equals(module)) throw new IllegalArgumentException("请编辑现有配置");
         Map<String, Object> row = editableFields(module, values);
         row.put("id", UUID.randomUUID().toString());
         row.put("createdAt", now());
         row.put("updatedAt", now());
         row.put("createdBy", user.get("username"));
         row.put("createdName", user.get("name"));
-        row.putIfAbsent("status", "草稿");
+        row.putIfAbsent("status", "organizations".equals(storageModule(module)) ? "启用" : "草稿");
         if (!isAdmin(user)) assignProject(module, row, user);
+        if ("satisfactionSurveys".equals(module) && str(row.get("name")).isBlank()) row.put("name", user.get("name"));
         if (WORKFLOW_MODULES.contains(module)) {
             row.put("billNo", nextBill(module));
             if ("purchases".equals(module)) row.put("orderNo", row.get("billNo"));
             row.putIfAbsent("approvalStatus", "未提交");
         }
         access.validate(module, row, null);
+        if ("library".equals(module)) checkProject(module, row, user);
         if ("users".equals(module)) handlePassword(row, null);
         BusinessRules.calculate(this, module, row);
         handleFile(row);
@@ -336,7 +360,7 @@ public final class BusinessService {
                                                     Map<String, Object> user) throws IOException {
         checkAccess(module, user, true);
         if ("permissionSettings".equals(module)) return updatePermissions(id, values, user);
-        if ("workflowNodes".equals(module)) return updateWorkflowRole(id, values, user);
+        if ("workflowNodes".equals(module)) return catalog.saveNode(id, values, user);
         Map<String, Object> row = mutable(storageModule(module), id);
         if ("projects".equals(module) && !OrganizationAccess.PROJECT.equals(row.get("type"))) {
             throw new NoSuchElementException("项目不存在");
@@ -349,9 +373,16 @@ public final class BusinessService {
         if ("待审批".equals(str(row.get("status")))) throw new IllegalStateException("审批中的数据不能修改，请先由审批人驳回");
         Map<String, Object> updated = new LinkedHashMap<>(row);
         updated.putAll(editableFields(module, values));
+        if (WORKFLOW_MODULES.contains(module) && !updated.containsKey("approvalStatus")) {
+            // A newly edited pre-workflow ledger row must go through approval before being counted again.
+            updated.put("approvalStatus", "未提交");
+            updated.put("status", "草稿");
+            if (str(updated.get("billNo")).isBlank()) updated.put("billNo", nextBill(module));
+        }
         if (!isAdmin(user)) assignProject(module, updated, user);
         updated.put("updatedAt", now());
         access.validate(module, updated, row);
+        if ("library".equals(module)) checkProject(module, updated, user);
         if ("users".equals(module)) handlePassword(updated, str(row.get("passwordHash")));
         BusinessRules.calculate(this, module, updated);
         handleFile(updated);
@@ -383,7 +414,11 @@ public final class BusinessService {
     public synchronized void delete(String module, String id, Map<String, Object> user) throws IOException {
         if (!isAdmin(user)) throw new SecurityException("普通用户无删除权限");
         checkAccess(module, user, true);
-        if (Set.of("workflowNodes", "permissionSettings").contains(module)) throw new IllegalArgumentException("该配置不能删除");
+        if ("workflowNodes".equals(module)) {
+            catalog.deleteNode(id, user);
+            return;
+        }
+        if ("permissionSettings".equals(module)) throw new IllegalArgumentException("该配置不能删除");
         String storage = storageModule(module);
         Map<String, Object> row = mutable(storage, id);
         if ("projects".equals(module) && !OrganizationAccess.PROJECT.equals(row.get("type"))) {
@@ -404,12 +439,15 @@ public final class BusinessService {
         if (!WORKFLOW_MODULES.contains(module)) throw new IllegalArgumentException("该模块无需提交审批");
         Map<String, Object> row = mutable(module, id);
         checkProject(module, row, user);
-        if (Set.of("待审批", "已审批").contains(str(row.get("status")))) throw new IllegalStateException("当前状态不能重复提交");
+        if (Set.of("待审批", "已审批").contains(str(row.get("status")))
+                || "responsibilities".equals(module) && "已签订".equals(row.get("status"))) {
+            throw new IllegalStateException("当前状态不能重复提交");
+        }
         BusinessRules.validateSubmit(module, row);
         List<Node> nodes = workflow.submissionNodes(module);
         workflow.validateRoleCandidates(nodes, str(row.get("projectId")), table("users"));
         String firstNode = nodes.get(0).name();
-        String flowName = workflow.flowName(module);
+        var definition = workflow.activeDefinition(module);
         String approvalId = UUID.randomUUID().toString();
         row.put("status", "待审批");
         row.put("approvalStatus", "审批中");
@@ -422,7 +460,9 @@ public final class BusinessService {
         approval.put("recordId", id);
         approval.put("module", module);
         approval.put("moduleName", moduleName(module));
-        approval.put("flowName", flowName);
+        approval.put("flowId", definition.get("id"));
+        approval.put("flowName", definition.get("flowName"));
+        approval.put("version", definition.get("version"));
         approval.put("billNo", row.getOrDefault("billNo", id));
         approval.put("projectId", row.get("projectId"));
         approval.put("title", row.getOrDefault("title", row.getOrDefault("name", moduleName(module) + "审批")));
@@ -532,6 +572,7 @@ public final class BusinessService {
             boolean canApprove = pending && workflow.canApprove(id, user);
             if (!visibleIds.contains(id) && !canApprove) continue;
             Map<String, Object> item = new LinkedHashMap<>(row);
+            item.putIfAbsent("version", 1);
             item.put("canApprove", canApprove);
             result.add(item);
         }
@@ -562,6 +603,27 @@ public final class BusinessService {
         return workflow.definitions();
     }
 
+    public synchronized List<Map<String, Object>> workflowPreview(String module, Map<String, Object> user) throws IOException {
+        if (!allowedModules(user).contains(module)) throw new SecurityException("无权查看此流程");
+        if (!WORKFLOW_MODULES.contains(module)) return List.of();
+        return workflow.activePreview(module);
+    }
+
+    public synchronized Map<String, Object> saveWorkflow(Map<String, Object> values, Map<String, Object> user) throws IOException {
+        if (!isAdmin(user)) throw new SecurityException("仅管理员可以维护流程配置");
+        return catalog.save(values, user);
+    }
+
+    public synchronized Map<String, Object> publishWorkflow(String id, Map<String, Object> user) throws IOException {
+        if (!isAdmin(user)) throw new SecurityException("仅管理员可以发布流程");
+        return catalog.publish(id, user);
+    }
+
+    public synchronized void deleteWorkflow(String id, Map<String, Object> user) throws IOException {
+        if (!isAdmin(user)) throw new SecurityException("仅管理员可以删除流程");
+        catalog.delete(id, user);
+    }
+
     public synchronized Map<String, Object> dashboard(Map<String, Object> user, DashboardFilter filter) throws IOException {
         String screen = switch (str(filter.scope())) {
             case "company" -> "companyDashboard";
@@ -574,31 +636,59 @@ public final class BusinessService {
         if (!allowedModules(user).contains(screen)) throw new SecurityException("无权访问此看板");
         OrganizationAccess hierarchy = access.organizations();
         Set<String> projectIds = isAdmin(user) ? null : projectScope(screen, user, hierarchy);
-        return BusinessRules.dashboard(this, user, filter.year(), filter.projectId(), filter.branch(), filter.mode(), projectIds);
+        Map<String, Object> result = DashboardReport.calculate(this::table, filter, projectIds);
+        result.put("pending", todos(user, "todo").size());
+        return result;
     }
 
     public synchronized Map<String, Object> file(String id, Map<String, Object> user) {
         return file("library", id, "file", user);
     }
 
-    /** Attachment of any business record: kind "file" (附件/单据) or "photo" (照片). */
+    /** A voucher supplements a settled payment without changing its approved attachments or financial data. */
+    public synchronized Map<String, Object> uploadVoucher(String module, String id, Map<String, Object> values,
+                                                           Map<String, Object> user) throws IOException {
+        if (!Set.of("materialPayments", "salaryPayments").contains(module)) {
+            throw new IllegalArgumentException("该模块不支持上传支付凭证");
+        }
+        checkAccess(module, user, true);
+        Map<String, Object> payment = mutable(module, id);
+        checkProject(module, payment, user);
+        if (!isAdmin(user) && str(payment.get("projectId")).isBlank()) throw new SecurityException("共享记录由管理员维护");
+        if (!"已审批".equals(payment.get("status"))) throw new IllegalStateException("审批通过后才能上传支付凭证");
+        Map<String, Object> voucher = new LinkedHashMap<>();
+        voucher.put("voucherName", str(values.get("fileName")).trim());
+        voucher.put("voucherContent", str(values.get("fileContent")));
+        saveAttachment(voucher, "voucherContent", "voucherName", "voucherPath", "voucherSize");
+        if (!voucher.containsKey("voucherPath")) throw new IllegalArgumentException("请选择支付凭证");
+        payment.putAll(voucher);
+        payment.put("voucherUploadedBy", user.get("username"));
+        payment.put("voucherUploadedAt", now());
+        payment.put("updatedAt", payment.get("voucherUploadedAt"));
+        log(module, payment, user, "上传支付凭证", str(voucher.get("voucherName")));
+        persist();
+        return sanitize(payment, module);
+    }
+
+    /** Download an attachment, photo or payment voucher after checking its module and project. */
     public synchronized Map<String, Object> file(String module, String id, String kind, Map<String, Object> user) {
         checkModule(module);
         checkAccess(module, user, false);
         Map<String, Object> row = new LinkedHashMap<>(mutable(storageModule(module), id));
         checkProject(module, row, user);
-        boolean photo = "photo".equals(kind);
-        Object path = row.get(photo ? "photoPath" : "filePath");
+        if (!ATTACHMENTS.contains(kind) && !"voucher".equals(kind)) throw new IllegalArgumentException("附件类型无效");
+        Object path = row.get(kind + "Path");
         if (path == null) throw new NoSuchElementException("文件不存在");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("filePath", path);
-        result.put("fileName", row.get(photo ? "photoName" : "fileName"));
+        result.put("fileName", row.get(kind + "Name"));
         return result;
     }
 
     private void handleFile(Map<String, Object> row) throws IOException {
-        saveAttachment(row, "fileContent", "fileName", "filePath", "fileSize");
-        saveAttachment(row, "photoContent", "photoName", "photoPath", "photoSize");
+        for (String kind : ATTACHMENTS) {
+            saveAttachment(row, kind + "Content", kind + "Name", kind + "Path", kind + "Size");
+        }
     }
 
     private void saveAttachment(Map<String, Object> row, String contentKey, String nameKey,
@@ -614,9 +704,11 @@ public final class BusinessService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("文件内容编码错误");
         }
+        if (bytes.length == 0) throw new IllegalArgumentException("文件内容不能为空");
         if (bytes.length > 10 * 1024 * 1024) throw new IllegalArgumentException("单个附件不能超过 10MB");
         String stored = UUID.randomUUID() + "-" + fileName;
         Files.write(uploadDir.resolve(stored), bytes);
+        row.put(nameKey, fileName);
         row.put(pathKey, stored);
         row.put(sizeKey, bytes.length);
     }
@@ -642,9 +734,14 @@ public final class BusinessService {
     }
 
     private void checkProject(String module, Map<String, Object> row, Map<String, Object> user) {
-        if (!isAdmin(user) && !str(row.get("projectId")).isEmpty()
-                && !projectScope(module, user, access.organizations()).contains(str(row.get("projectId")))) {
+        if (isAdmin(user)) return;
+        String projectId = str(row.get("projects".equals(module) ? "id" : "projectId"));
+        var hierarchy = access.organizations();
+        if (!projectId.isEmpty() && !projectScope(module, user, hierarchy).contains(projectId)) {
             throw new SecurityException("不能操作其他项目的数据");
+        }
+        if ("library".equals(module) && !access.mayReadDocument(row, user, hierarchy)) {
+            throw new SecurityException("当前角色无权访问该资料");
         }
     }
 
@@ -717,7 +814,7 @@ public final class BusinessService {
         if (!(values.get("modules") instanceof List<?> input)) throw new IllegalArgumentException("请选择可见模块");
         List<String> modules = input.stream().map(value -> str(value)).distinct().sorted().toList();
         if (!GRANTABLE_MODULES.containsAll(modules)) throw new IllegalArgumentException("包含不可配置的模块");
-        if (workflow.configurableNodes().stream().anyMatch(node -> id.equals(node.get("roleId")) && !modules.contains(node.get("module")))) {
+        if (workflow.referencedRoleModules(id).stream().anyMatch(module -> !modules.contains(module))) {
             throw new IllegalArgumentException("请先调整使用该角色的流程节点，再移除对应模块权限");
         }
         role.put("modules", modules);
@@ -725,35 +822,6 @@ public final class BusinessService {
         log("permissionSettings", role, operator, "配置", "修改角色的可见模块");
         persist();
         return permissionSettings().stream().filter(item -> id.equals(item.get("id"))).findFirst().orElseThrow();
-    }
-
-    private Map<String, Object> updateWorkflowRole(String id, Map<String, Object> values, Map<String, Object> operator) throws IOException {
-        String roleId = str(values.get("roleId"));
-        Map<String, Object> node = workflow.configurableNodes().stream().filter(item -> id.equals(item.get("id")))
-                .findFirst().orElseThrow(() -> new NoSuchElementException("审批节点不存在"));
-        String module = str(node.get("module"));
-        String type, value, name;
-        if (roleId.isEmpty()) {
-            Node original = workflow.defaultNode(module, ((Number) node.get("nodeOrder")).intValue());
-            type = original.approverType();
-            value = name = original.approverValue();
-        } else {
-            Map<String, Object> role = mutable("roles", roleId);
-            if (!AccessAdministration.enabled(role) || AccessAdministration.builtInRole(role)) {
-                throw new IllegalArgumentException("请选择已启用的业务角色");
-            }
-            if (!roleModules(roleId).contains(module)) {
-                throw new IllegalArgumentException("请先在权限设置中授予此角色对应的业务模块");
-            }
-            type = "ORG_ROLE";
-            value = roleId;
-            name = str(role.get("name"));
-        }
-        log("workflowNodes", node, operator, "配置", "审批规则：" + name);
-        persist(connection -> workflow.bindRole(connection, id, type, value));
-        node.put("roleId", roleId);
-        node.put("approverRole", name);
-        return node;
     }
 
     private void checkReferences(String module, String id, Map<String, Object> row) throws IOException {
@@ -768,7 +836,8 @@ public final class BusinessService {
             case "users" -> isAdmin(row) || table("positions").stream().anyMatch(position -> id.equals(position.get("userId")));
             case "roles" -> AccessAdministration.builtInRole(row)
                     || table("positions").stream().anyMatch(position -> id.equals(position.get("roleId")))
-                    || workflow.configurableNodes().stream().anyMatch(node -> id.equals(node.get("roleId")));
+                    || table("library").stream().anyMatch(doc -> doc.get("allowedRoles") instanceof List<?> ids && ids.contains(id))
+                    || !workflow.referencedRoleModules(id).isEmpty();
             default -> false;
         };
         if (referenced) throw new IllegalArgumentException("该记录由系统管理或已被其他记录引用，不能删除");
@@ -801,18 +870,36 @@ public final class BusinessService {
             case "qualityChecks" -> "PZ";
             default -> PAYMENT_MODULES.contains(module) ? "FK" : "SP";
         };
-        String date = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        long count = "receipts".equals(module)
-                ? table("purchases").stream().filter(row -> str(row.get("receiptNo")).contains(date)).count() + 1
-                : table(module).stream().filter(row -> str(row.get("billNo")).contains(date)).count() + 1;
-        return String.format("%s%s%04d", prefix, date, count);
+        String stem = prefix + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        // Several workflows share a prefix. Deleted drafts may leave gaps, so count + 1 can duplicate a bill.
+        boolean receipt = "receipts".equals(module);
+        String field = receipt ? "receiptNo" : "billNo";
+        var sources = receipt ? Set.of("purchases") : WORKFLOW_MODULES;
+        long last = sources.stream().flatMap(key -> table(key).stream())
+                .map(row -> str(row.get(field))).filter(code -> code.startsWith(stem))
+                .map(code -> code.substring(stem.length())).filter(suffix -> suffix.matches("[0-9]{1,12}"))
+                .mapToLong(Long::parseLong).max().orElse(0);
+        return stem + String.format(java.util.Locale.ROOT, "%04d", last + 1);
     }
 
     static String moduleName(String module) {
         Map<String, String> names = Map.ofEntries(Map.entry("purchases", "采购收货"), Map.entry("plans", "专项方案策划"),
+                Map.entry("responsibilities", "责任状"), Map.entry("library", "资料库"),
+                Map.entry("revenueNew", "营收数据明细(新模式)"), Map.entry("revenueOld", "营收数据明细(老模式)"),
+                Map.entry("subcontractFees", "分包费用收取"), Map.entry("ciSavings", "CI管理创效"), Map.entry("securityCosts", "安保管理创效"),
                 Map.entry("materialPayments", "物资付款"), Map.entry("salaryPayments", "工资付款"),
                 Map.entry("utilityPayments", "水电费付款"), Map.entry("wastePayments", "垃圾清运费付款"),
                 Map.entry("miscPayments", "杂项费付款"), Map.entry("cashierPayments", "收银系统付款"),
+                Map.entry("satisfactionSurveys", "满意度调查"), Map.entry("staffAssessments", "工勤人员考核"),
+                Map.entry("redBlackEntries", "红黑榜列表"),
+                Map.entry("propertyAssessments", "物业单位考核"), Map.entry("ciAssessments", "CI单位考核"),
+                Map.entry("securityAssessments", "安保单位考核"), Map.entry("unitAssessments", "后勤单位考核"),
+                Map.entry("pointsAssessments", "管理人员考核"), Map.entry("profitDistributions", "完工项目利润分配"),
+                Map.entry("bonusRequests", "奖金提单申请"),
+                Map.entry("workflowNodes", "流程节点"), Map.entry("workflowDefinitions", "流程图"),
+                Map.entry("projects", "项目管理"), Map.entry("organizations", "组织机构"),
+                Map.entry("roles", "角色管理"), Map.entry("users", "账户管理"), Map.entry("positions", "岗位管理"),
+                Map.entry("permissionSettings", "权限设置"),
                 Map.entry("qualityChecks", "品质检查"), Map.entry("leaves", "请假"), Map.entry("attendanceCorrections", "考勤补卡"));
         return names.getOrDefault(module, module);
     }

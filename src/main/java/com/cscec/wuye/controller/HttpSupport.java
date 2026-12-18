@@ -60,6 +60,7 @@ final class HttpSupport {
     static String contentType(String path) {
         String lower = path.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".html")) return "text/html; charset=UTF-8";
+        if (lower.endsWith(".woff2")) return "font/woff2";
         if (lower.endsWith(".css")) return "text/css; charset=UTF-8";
         if (lower.endsWith(".js")) return "application/javascript; charset=UTF-8";
         if (lower.endsWith(".svg")) return "image/svg+xml";

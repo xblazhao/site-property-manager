@@ -20,6 +20,7 @@ final class OrganizationAccess {
     private final Map<String, Map<String, Object>> organizations = new LinkedHashMap<>();
     private final Map<String, List<Map<String, Object>>> byName = new HashMap<>();
     private final Map<String, Set<String>> projectsByScope = new HashMap<>();
+    private final Map<String, Map<String, Object>> projectDescriptions = new HashMap<>();
 
     OrganizationAccess(List<Map<String, Object>> rows) {
         for (var row : rows) {
@@ -82,8 +83,20 @@ final class OrganizationAccess {
         result.put("parentId", parent);
         result.put("parentName", str(get(parent).getOrDefault("name", row.get("parentName"))));
         result.put("branch", ancestorName(id, BRANCH, str(row.get("branch"))));
+        if (BRANCH.equals(row.get("type"))) result.put("branchId", id);
+        if (PROJECT.equals(row.get("type")) && BRANCH.equals(get(parent).get("type"))) result.put("branchId", parent);
         result.put("companyName", ancestorName(id, COMPANY, ""));
         return result;
+    }
+
+    /** Resolve display and filter fields from the current hierarchy without modifying stored records. */
+    void describeProject(Map<String, Object> record) {
+        String id = str(record.get("projectId"));
+        if (!PROJECT.equals(get(id).get("type"))) return;
+        var project = projectDescriptions.computeIfAbsent(id, key -> describe(get(key)));
+        record.put("projectName", project.get("name"));
+        record.put("branch", project.get("branch"));
+        record.put("branchId", str(project.get("branchId")));
     }
 
     private String ancestorName(String id, String type, String fallback) {

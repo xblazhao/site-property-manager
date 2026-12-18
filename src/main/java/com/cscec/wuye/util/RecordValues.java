@@ -8,7 +8,8 @@ import java.util.Map;
 /** Shared conversions for the module records stored as JSON. */
 public final class RecordValues {
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final List<String> MONTH_FIELDS = List.of("month", "date", "period", "paymentDate", "createdAt");
+    private static final List<String> MONTH_FIELDS = List.of("month", "date", "period", "paymentDate", "purchaseDate",
+            "stocktakeDate", "startTime", "signedAt", "entryDate", "createdAt");
 
     private RecordValues() {
     }
@@ -41,6 +42,10 @@ public final class RecordValues {
     }
 
     public static String month(Map<String, Object> row) {
+        if (Boolean.TRUE.equals(row.get("annual"))) {
+            String year = str(row.getOrDefault("year", row.get("month")));
+            return year.matches("[0-9]{4}") ? year : "";
+        }
         for (String key : MONTH_FIELDS) {
             String value = str(row.get(key));
             if (value.length() >= 7) {

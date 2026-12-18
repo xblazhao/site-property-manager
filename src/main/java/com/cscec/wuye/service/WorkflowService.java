@@ -68,9 +68,10 @@ final class WorkflowService {
         return nodes;
     }
 
-    String flowName(String module) throws IOException {
-        String name = dao.flowName(module);
-        return name == null ? BusinessService.moduleName(module) + "审批流程" : name;
+    Map<String, Object> activeDefinition(String module) throws IOException {
+        var active = dao.activeDefinition(module);
+        if (active.isEmpty()) throw new IllegalStateException("该模块没有已发布的审批流程");
+        return active;
     }
 
     void start(Connection connection, Map<String, Object> approval, List<Node> nodes,
@@ -145,15 +146,34 @@ final class WorkflowService {
 
     Map<String, Object> detail(String module, String recordId, String approvalId) throws IOException {
         Map<String, Object> result = new LinkedHashMap<>(dao.instanceDetail(module, recordId, approvalId));
-        result.put("flowName", flowName(module));
-        result.put("nodes", dao.nodes(module).stream().map(node -> Map.<String, Object>of(
-                "order", node.order(), "name", node.name(), "approverType", node.approverType(),
-                "approverValue", node.approverValue(), "timeLimit", node.timeLimit())).toList());
+        if (Boolean.TRUE.equals(result.get("exists")) && result.get("tasks") instanceof List<?> tasks) {
+            List<Map<String, Object>> nodes = new ArrayList<>();
+            for (Object task : tasks) {
+                if (!(task instanceof Map<?, ?> row) || ((Number) row.get("nodeOrder")).intValue() == 0) continue;
+                nodes.add(Map.of("order", row.get("nodeOrder"), "name", row.get("nodeName"),
+                        "approverType", row.get("approverType"), "approverValue", row.get("approverValue")));
+            }
+            result.put("nodes", nodes);
+        } else {
+            var active = dao.activeDefinition(module);
+            result.put("flowName", active.getOrDefault("flowName", BusinessService.moduleName(module) + "审批流程"));
+            result.put("version", active.getOrDefault("version", 1));
+            result.put("nodes", dao.nodes(module).stream().map(node -> Map.<String, Object>of(
+                    "order", node.order(), "name", node.name(), "approverType", node.approverType(),
+                    "approverValue", node.approverValue(), "timeLimit", node.timeLimit())).toList());
+        }
         return result;
     }
 
     List<Map<String, Object>> definitions() throws IOException {
-        List<Map<String, Object>> definitions = dao.definitions();
+        return describeDefinitions(dao.definitions());
+    }
+
+    List<Map<String, Object>> activePreview(String module) throws IOException {
+        return describeDefinitions(dao.definitions(module));
+    }
+
+    private List<Map<String, Object>> describeDefinitions(List<Map<String, Object>> definitions) {
         for (var flow : definitions) {
             if (!(flow.get("nodes") instanceof List<?> nodes)) continue;
             for (Object value : nodes) {
@@ -174,6 +194,7 @@ final class WorkflowService {
             boolean configured = "ORG_ROLE".equals(node.get("approverType"));
             node.put("roleId", configured ? value : "");
             node.put("approverRole", configured ? roleName(value) : value);
+            node.put("organizationType", configured ? access.role(value).map(role -> str(role.get("organizationType"))).orElse("") : "");
         }
         return nodes;
     }
@@ -182,14 +203,14 @@ final class WorkflowService {
         return access.role(id).map(role -> str(role.get("name"))).orElse(id);
     }
 
+    Set<String> referencedRoleModules(String roleId) throws IOException {
+        return dao.referencedRoleModules(roleId);
+    }
+
     Node defaultNode(String module, int order) {
         return builtInFlows().stream().filter(flow -> module.equals(flow.module())).flatMap(flow -> flow.nodes().stream())
                 .filter(node -> node.order() == order).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("该节点没有内置审批规则"));
-    }
-
-    void bindRole(Connection connection, String id, String type, String value) throws SQLException {
-        dao.updateApprover(connection, id, type, value);
     }
 
     void validateRoleCandidates(List<Node> nodes, String projectId, List<Map<String, Object>> users) {

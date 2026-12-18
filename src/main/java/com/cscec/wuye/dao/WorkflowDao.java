@@ -41,8 +41,8 @@ public final class WorkflowDao {
                 for (Flow flow : flows) {
                     String flowId = "FD-" + flow.module;
                     try (PreparedStatement statement = connection.prepareStatement("""
-                            INSERT INTO wuye_wf_definition(id, flow_code, module, flow_name, version, enabled)
-                            VALUES (?, ?, ?, ?, 1, 1) ON DUPLICATE KEY UPDATE flow_name = VALUES(flow_name)
+                            INSERT INTO wuye_wf_definition(id, flow_code, module, flow_name, version, enabled, published_at)
+                            VALUES (?, ?, ?, ?, 1, 1, NOW()) ON DUPLICATE KEY UPDATE id = id
                             """)) {
                         statement.setString(1, flowId);
                         statement.setString(2, "FLOW_" + flow.module.toUpperCase(Locale.ROOT));
@@ -104,14 +104,9 @@ public final class WorkflowDao {
         return nodes;
     }
 
-    public String flowName(String module) throws IOException {
-        try (Connection connection = database.connection();
-             PreparedStatement statement = connection.prepareStatement("SELECT flow_name FROM wuye_wf_definition WHERE module = ?")) {
-            statement.setString(1, module);
-            try (ResultSet result = statement.executeQuery()) {
-                if (result.next()) return result.getString(1);
-            }
-            return null;
+    public Map<String, Object> activeDefinition(String module) throws IOException {
+        try (Connection connection = database.connection()) {
+            return single(connection, "SELECT id, flow_name, version FROM wuye_wf_definition WHERE module = ? AND enabled = 1", module);
         } catch (SQLException e) {
             throw new IOException("读取审批流程名称失败：" + e.getMessage(), e);
         }
@@ -234,6 +229,8 @@ public final class WorkflowDao {
                 result.put("actions", List.of());
             } else {
                 String id = RecordValues.str(instance.get("id"));
+                result.putAll(single(connection,
+                        "SELECT flow_name, version FROM wuye_wf_definition WHERE id = ?", instance.get("flowId")));
                 result.put("tasks", list(connection,
                         "SELECT * FROM wuye_wf_task WHERE instance_id = ? ORDER BY node_order", id));
                 result.put("actions", list(connection,
@@ -246,12 +243,18 @@ public final class WorkflowDao {
     }
 
     public List<Map<String, Object>> definitions() throws IOException {
+        return definitions(null);
+    }
+
+    public List<Map<String, Object>> definitions(String activeModule) throws IOException {
         try (Connection connection = database.connection()) {
-            List<Map<String, Object>> flows = list(connection,
-                    "SELECT id, flow_code, module, flow_name, version, enabled FROM wuye_wf_definition ORDER BY flow_name");
+            String sql = "SELECT id, flow_code, module, flow_name, page, version, enabled, published_at, updated_at FROM wuye_wf_definition";
+            List<Map<String, Object>> flows = activeModule == null
+                    ? list(connection, sql + " ORDER BY enabled DESC, flow_name, version DESC")
+                    : list(connection, sql + " WHERE active_module=?", activeModule);
             for (Map<String, Object> flow : flows) {
                 flow.put("nodes", list(connection,
-                        "SELECT node_order, node_name, approver_type, approver_value, time_limit_hours FROM wuye_wf_node WHERE flow_id = ? ORDER BY node_order",
+                        "SELECT id, node_order, node_name, approver_type, approver_value, time_limit_hours FROM wuye_wf_node WHERE flow_id = ? ORDER BY node_order",
                         RecordValues.str(flow.get("id"))));
             }
             return flows;
@@ -263,13 +266,38 @@ public final class WorkflowDao {
     public List<Map<String, Object>> configurableNodes() throws IOException {
         try (Connection connection = database.connection()) {
             return list(connection, """
-                    SELECT n.id, d.module, d.flow_name, n.node_order, n.node_name, n.approver_type,
-                           n.approver_value, n.time_limit_hours
+                    SELECT n.id, n.flow_id, d.module, d.flow_name, d.flow_code, d.version, d.enabled, d.published_at,
+                           n.node_order, n.node_name, n.approver_type, n.approver_value, n.time_limit_hours,
+                           n.condition_text AS `condition`, prev.id AS previous_id, prev.node_name AS previous_name,
+                           nxt.id AS next_id, nxt.node_name AS next_name
                     FROM wuye_wf_node n JOIN wuye_wf_definition d ON d.id = n.flow_id
-                    ORDER BY d.flow_name, n.node_order
+                    LEFT JOIN wuye_wf_node prev ON prev.flow_id = n.flow_id AND prev.node_order = n.node_order - 1
+                    LEFT JOIN wuye_wf_node nxt ON nxt.flow_id = n.flow_id AND nxt.node_order = n.node_order + 1
+                    ORDER BY d.flow_name, d.version DESC, n.node_order
                     """);
         } catch (SQLException e) {
             throw new IOException("读取审批节点配置失败", e);
+        }
+    }
+
+    /** Historical definitions no longer require permissions, but pending tasks keep their original rule. */
+    public Set<String> referencedRoleModules(String roleId) throws IOException {
+        try (Connection connection = database.connection(); PreparedStatement statement = connection.prepareStatement("""
+                SELECT d.module FROM wuye_wf_node n JOIN wuye_wf_definition d ON d.id=n.flow_id
+                WHERE n.approver_type='ORG_ROLE' AND n.approver_value=? AND (d.enabled=1 OR d.published_at IS NULL)
+                UNION
+                SELECT i.module FROM wuye_wf_task t JOIN wuye_wf_instance i ON i.id=t.instance_id
+                WHERE t.approver_type='ORG_ROLE' AND t.approver_value=? AND i.status='待审批' AND t.status IN ('待审批','未开始')
+                """)) {
+            statement.setString(1, roleId);
+            statement.setString(2, roleId);
+            Set<String> modules = new LinkedHashSet<>();
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) modules.add(result.getString(1));
+            }
+            return modules;
+        } catch (SQLException e) {
+            throw new IOException("查询使用角色的流程失败", e);
         }
     }
 
@@ -281,6 +309,60 @@ public final class WorkflowDao {
             statement.setString(3, id);
             statement.executeUpdate();
         }
+    }
+
+    private int execute(Connection connection, String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < values.length; i++) statement.setObject(i + 1, values[i]);
+            return statement.executeUpdate();
+        }
+    }
+
+    public void saveDraft(Connection connection, Map<String, Object> flow, String sourceId) throws SQLException {
+        if (sourceId == null) {
+            execute(connection, """
+                    UPDATE wuye_wf_definition SET flow_code=?, flow_name=?, page=?, version=?
+                    WHERE id=? AND published_at IS NULL
+                    """, flow.get("flowCode"), flow.get("flowName"), flow.get("page"), flow.get("version"), flow.get("id"));
+            return;
+        }
+        execute(connection, """
+                INSERT INTO wuye_wf_definition(id, module, flow_code, flow_name, page, version, enabled)
+                VALUES (?, ?, ?, ?, ?, ?, 0)
+                """, flow.get("id"), flow.get("module"), flow.get("flowCode"), flow.get("flowName"), flow.get("page"), flow.get("version"));
+        execute(connection, """
+                INSERT INTO wuye_wf_node(id, flow_id, node_order, node_name, approver_type, approver_value, time_limit_hours, condition_text)
+                SELECT UUID(), ?, node_order, node_name, approver_type, approver_value, time_limit_hours, condition_text
+                FROM wuye_wf_node WHERE flow_id=?
+                """, flow.get("id"), sourceId);
+    }
+
+    public void publish(Connection connection, String module, String id) throws SQLException {
+        execute(connection, "UPDATE wuye_wf_definition SET enabled=0 WHERE module=? AND enabled=1", module);
+        if (execute(connection, """
+                UPDATE wuye_wf_definition SET enabled=1, published_at=NOW()
+                WHERE id=? AND module=? AND published_at IS NULL
+                """, id, module) != 1) {
+            throw new SQLException("流程版本已变更，请刷新后重试");
+        }
+    }
+
+    public void deleteDraft(Connection connection, String id) throws SQLException {
+        execute(connection, "DELETE FROM wuye_wf_definition WHERE id=? AND published_at IS NULL", id);
+    }
+
+    /** A draft has no instances. Rewrite its ordered nodes atomically to avoid gaps and unique-key collisions. */
+    public void replaceDraftNodes(Connection connection, String flowId, List<Map<String, Object>> nodes) throws SQLException {
+        execute(connection, "DELETE FROM wuye_wf_node WHERE flow_id=?", flowId);
+        int order = 0;
+        for (var node : nodes) {
+            execute(connection, """
+                    INSERT INTO wuye_wf_node(id, flow_id, node_order, node_name, approver_type, approver_value, time_limit_hours, condition_text)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, node.get("id"), flowId, ++order, node.get("nodeName"), node.get("approverType"),
+                    node.get("approverValue"), node.get("timeLimitHours"), node.get("condition"));
+        }
+        execute(connection, "UPDATE wuye_wf_definition SET updated_at=NOW() WHERE id=?", flowId);
     }
 
     public void deleteByRecord(Connection connection, String module, String recordId) throws SQLException {
@@ -312,7 +394,7 @@ public final class WorkflowDao {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)) {
             statement.setString(1, RecordValues.str(approval.get("id")));
-            statement.setString(2, "FD-" + RecordValues.str(approval.get("module")));
+            statement.setString(2, RecordValues.str(approval.getOrDefault("flowId", "FD-" + approval.get("module"))));
             statement.setString(3, RecordValues.str(approval.get("module")));
             statement.setString(4, RecordValues.str(approval.get("recordId")));
             statement.setString(5, RecordValues.str(approval.get("projectId")));

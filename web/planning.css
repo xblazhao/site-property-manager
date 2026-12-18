@@ -1,0 +1,84 @@
+.planning { font: 16px/1.6 Arial, sans-serif; color: #000; min-width: 0; width: 100%; margin-bottom: 30px; }
+.planning .planning-head { margin: 19px 0 30px; text-align: center; font-size: 30px; font-weight: 700; line-height: 34px; }
+.planning .planning-head .planning-project { display: inline-flex; max-width: 100%; vertical-align: middle; margin: 0 8px 0 0; }
+.planning .planning-project .el-form-item__content { display: inline-flex; gap: 8px; margin: 0 !important; }
+.planning .planning-project .el-select.planning-branch { width: 250px; }
+.planning .planning-project .el-select.planning-name { width: 500px; }
+.planning .el-select .el-select__wrapper { padding: 0 8px; border-radius: 0; box-shadow: none; border-bottom: 1px solid #ccc; min-height: 36px; background: #fff; }
+.planning .el-select .el-select__placeholder { font-size: 16px; }
+.planning .el-select .el-select__placeholder.is-transparent { color: #999; }
+.planning .planning-head .el-select .el-select__placeholder { font: bold 30px/34px Arial, sans-serif; text-align: left; }
+.planning-description { padding: 0; margin: 0 0 41px; border: none; min-width: 0; line-height: 32px; }
+.planning input:not([type=checkbox],[type=file],[role=combobox]), .planning textarea {
+  width: 150px;
+  max-width: 100%;
+  height: 35px;
+  border: none;
+  border-bottom: 1px solid #ccc;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  padding: 2px 6px;
+  vertical-align: middle;
+}
+.planning .planning-description input:not([role=combobox]) { width: 100px; }
+.planning .planning-description input.w140:not([role=combobox]) { width: 140px; }
+.planning .planning-description input[type=date].empty:not(:focus) { color: transparent; }
+.planning .planning-description input[type=date]:not(:focus)::-webkit-calendar-picker-indicator { opacity: 0; }
+.planning .planning-description .el-select { width: 90px; display: inline-block; vertical-align: middle; }
+.planning .planning-description .el-select .el-select__wrapper { width: 100%; padding-inline: 8px 4px; gap: 0; }
+.planning .planning-description .el-select .el-select__selection { margin-left: 0; }
+.planning .planning-description .el-select.planning-supplier { width: 300px; max-width: 100%; }
+.planning input[type=number]::-webkit-inner-spin-button { appearance: none; }
+.planning input:focus:not([role=combobox]), .planning textarea:focus { outline: 1px solid #1890ff; }
+.planning-tabs { display: flex; border-bottom: 1px solid #ddd; overflow-x: auto; }
+.planning-tabs button { flex: none; height: 52px; background: white; padding: 10px 20px; border: 0; border-bottom: 2px solid transparent; color: #000; font: bold 16px/30px Arial,sans-serif; cursor: pointer; }
+.planning-tabs button[aria-selected=true], .planning-tabs button:hover { color: #1890ff; border-color: currentColor; }
+.planning-body h3 { font: bold 18.72px/30px Arial,sans-serif; margin: 15px 0; }
+.planning-body h3:first-child { margin-top: 20px; }
+.planning-body h4 { line-height: 30px; margin: 20px 0 15px; text-align: center; }
+.planning-body p { text-indent: 2em; margin: 0; line-height: 32px; }
+.planning-body p input.planning-wide:not([role=combobox]) { width: 600px; }
+.planning-sheet { padding-bottom: 10px; }
+.planning-body p + .planning-sheet { margin-top: 15px; }
+.planning-body .table-toolbar { padding-inline: 0; }
+.planning-body .table-toolbar .el-button { height: 35px; }
+.planning-scroll { overflow: auto; width: 100%; }
+.planning table { border-collapse: collapse; table-layout: fixed; width: 100%; font: 14px/22px Arial, sans-serif; text-align: center; color: #2c3e50; }
+.planning th, .planning td { padding: 8px 4px; border: 1px solid #e2e8f0; word-break: break-all; white-space: pre-line; }
+.planning th { font-weight: 600; padding: 10px; color: #475569; background: #f0f4f8; }
+.planning table.compact { min-width: 1050px; }
+.planning table.compact th { padding: 10px 13px; line-height: 1.6; }
+.planning .sheet-summary { padding-bottom: 40px; }
+.planning .sheet-ci thead th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.planning table input[type=checkbox] { width: 16px; height: 16px; vertical-align: middle; }
+.planning table input:not([type=checkbox]) { width: 100%; height: 34px; padding-inline: 2px; }
+.planning .ci-section { text-align:left; padding:8px 4px; background:white; }
+.planning .planning-rules { color: #000; font-size: 16px; line-height: 30px; }
+.planning .planning-rules th { color: #000; }
+.planning .planning-rules td { border-color: black; padding: 8px 9px; word-break: normal; }
+.planning .planning-rules td:nth-child(8) { word-break: break-all; }
+.planning .planning-description .el-select__placeholder { text-align: left; }
+.planning .planning-body .el-button { font-size: 14px; }
+.sheet-income thead tr:first-child th:nth-child(3),.sheet-income thead tr:nth-child(2) th:nth-child(-n+4) { background: #e3f2fd; }
+.sheet-income thead tr:first-child th:nth-child(4),.sheet-income thead tr:nth-child(2) th:nth-child(n+5) { background: #fff3e0; }
+.sheet-income thead tr:first-child th:nth-child(5) { background: #f3e5f5; }
+.planning-totals { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 15px 0; }
+.planning-totals label { display: flex; align-items: center; font-size: 14px; }
+.planning-content { display: flex; align-items: baseline; gap: 12px; }
+.planning .planning-content textarea { flex: 1; text-align: left; border: 1px solid #ddd; border-radius: 4px; height: 80px; }
+@media (max-width: 1000px) {
+  .planning .planning-head { font-size: 22px; }
+  .planning .planning-project .el-select { max-width: 100%; }
+  .planning .planning-project .el-form-item__content { justify-content: center; }
+  .planning .planning-head .el-select .el-select__placeholder { font-size: 20px; }
+  .planning .planning-description { margin-bottom: 20px; }
+}
+@media print {
+  .planning .table-toolbar, .planning .btn-add { display: none; }
+  .planning .planning-scroll { overflow: visible; }
+  .planning table { font-size: 10px; line-height: 1.3; min-width: 0 !important; }
+  .planning table col { width: auto !important; }
+  .planning table th, .planning table td { padding: 2px !important; }
+}

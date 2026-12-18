@@ -95,7 +95,8 @@ public final class ApiController implements HttpHandler {
                 Map<String, String> parameters = query(exchange);
                 DashboardFilter filter = new DashboardFilter(parameters.getOrDefault("year", Year.now().toString()),
                         parameters.getOrDefault("projectId", ""), parameters.getOrDefault("branch", ""),
-                        parameters.getOrDefault("mode", ""), parameters.getOrDefault("scope", ""));
+                        parameters.getOrDefault("mode", ""), parameters.getOrDefault("scope", ""),
+                        parameters.getOrDefault("fromMonth", ""), parameters.getOrDefault("toMonth", ""));
                 json(exchange, 200, businessService.dashboard(user, filter));
                 return;
             }
@@ -114,7 +115,25 @@ public final class ApiController implements HttpHandler {
                 return;
             }
             if ("/api/workflow-definitions".equals(path) && "GET".equals(method)) {
-                json(exchange, 200, businessService.workflowDefinitions(user));
+                String module = query(exchange).getOrDefault("module", "").trim();
+                json(exchange, 200, module.isEmpty() ? businessService.workflowDefinitions(user)
+                        : businessService.workflowPreview(module, user));
+                return;
+            }
+            if ("/api/workflow-definitions".equals(path) && "POST".equals(method)) {
+                json(exchange, 200, businessService.saveWorkflow(body(exchange), user));
+                return;
+            }
+            if (path.startsWith("/api/workflow-definitions/")) {
+                String[] route = path.substring("/api/workflow-definitions/".length()).split("/");
+                if (route.length == 2 && "publish".equals(route[1]) && "POST".equals(method)) {
+                    json(exchange, 200, businessService.publishWorkflow(route[0], user));
+                } else if (route.length == 1 && "DELETE".equals(method)) {
+                    businessService.deleteWorkflow(route[0], user);
+                    json(exchange, 200, Map.of("message", "删除成功"));
+                } else {
+                    json(exchange, 405, Map.of("error", "不支持的操作"));
+                }
                 return;
             }
             if (path.startsWith("/api/approvals/") && "POST".equals(method)) {
@@ -234,6 +253,8 @@ public final class ApiController implements HttpHandler {
             json(exchange, 200, businessService.submit(module, id, user));
         } else if (parts.length == 3 && "POST".equals(method) && "receive".equals(parts[2]) && "purchases".equals(module)) {
             json(exchange, 200, businessService.receive(id, body(exchange), user));
+        } else if (parts.length == 3 && "POST".equals(method) && "voucher".equals(parts[2])) {
+            json(exchange, 200, businessService.uploadVoucher(module, id, body(exchange), user));
         } else {
             json(exchange, 405, Map.of("error", "不支持的操作"));
         }
@@ -282,7 +303,8 @@ public final class ApiController implements HttpHandler {
 
     private static RecordFilter recordFilter(Map<String, String> parameters) {
         Map<String, String> fields = new LinkedHashMap<>();
-        for (String key : List.of("type", "parentId", "name", "username", "phone", "organizationType", "organizationId", "roleId", "userId")) {
+        for (String key : List.of("type", "parentId", "name", "username", "phone", "organizationType", "organizationId",
+                "roleId", "userId", "branch", "branchId", "projectName", "period")) {
             String value = parameters.getOrDefault(key, "").trim();
             if (!value.isEmpty()) fields.put(key, value);
         }

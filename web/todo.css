@@ -1,0 +1,165 @@
+/* 待办、已办与历史共用台账布局。 */
+.todo-page .box-tabs.el-tabs {
+  flex: none;
+  padding: 0;
+  border-bottom: 1px solid #ddd;
+}
+.todo-page .box-tabs .el-tabs__header { margin: 0; }
+.todo-page .box-tabs .el-tabs__nav-wrap { margin-bottom: 0; }
+.todo-page .box-tabs .el-tabs__nav-wrap::after,
+.todo-page .box-tabs .el-tabs__content,
+.todo-page .box-tabs .el-tabs__active-bar { display: none; }
+.todo-page .box-tabs .el-tabs__item {
+  height: 37px;
+  padding: 0 20px !important;
+  border-bottom: 2px solid transparent;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+  color: #000;
+}
+.todo-page .box-tabs .el-tabs__item:hover,
+.todo-page .box-tabs .el-tabs__item.is-active { color: #1890ff; }
+.todo-page .box-tabs .el-tabs__item.is-active { border-color: currentColor; }
+.todo-page .table-toolbar .btn-pass,
+.todo-page .table-toolbar .btn-reject {
+  color: #1890ff;
+  background: #fff;
+  border-color: currentColor;
+}
+.todo-page .table-toolbar .btn-reject { color: red; }
+.todo-page .table-toolbar .btn-pass:hover { background: #e9f4ff; }
+.todo-page .table-toolbar .btn-reject:hover { background: #fff0f0; }
+.todo-page .enterprise-table .table-link { text-align: center; line-height: 21px; padding: 0; margin: 0; }
+.todo-page .enterprise-table .el-table__row td.el-table__cell { padding-block: 7px; }
+.todo-page .table-toolbar .el-button i { margin-right: 4px; }
+.todo-page .table-toolbar .btn-pass i { margin-right: 5px; }
+.todo-page .enterprise-table .el-button--success { color: #28a745; }
+.todo-page .enterprise-table .el-button .fa-clipboard-check { margin-right: 4px; }
+
+/* 单据详情的表头、字段栅格及页脚 */
+.approval-document .document-body { padding: 15px var(--gutter) 0; flex: none; }
+.approval-document .section-bar {
+  min-height: 39px;
+  margin: 30px 0 15px;
+  padding: 8px 10px;
+  border: 0;
+  background: #f7f7f7;
+  color: #000;
+  font-size: 14px;
+}
+.approval-document .ro-grid { gap: 15px 20px; padding: 0; }
+.approval-document .ro-item { grid-template-columns: 120px minmax(0, 1fr); gap: 10px; margin: 0; }
+.approval-document .ro-item > label { padding-top: 7px; color: #333; }
+.approval-document .ro-item > label.required::before { margin: 0; color: red; }
+.approval-document .ro-value {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-color: #ddd;
+  font: 14px/22px Arial, sans-serif;
+  color: #777;
+  background: #fbfbfb;
+}
+.approval-document .ro-value.select { display: flex; align-items: center; justify-content: space-between; background: white; }
+.approval-document .ro-value.select::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.approval-document .ro-value.area { min-height: 100px; }
+.approval-document .ro-pair { gap: 4px; min-width: 0; }
+.approval-document .ro-attachment .el-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.approval-document .flow-button { margin: 0 0 10px; height: 33px; }
+.approval-document .flow-button i { margin-right: 5px; }
+.approval-document .document-footer { position: static; padding: 30px var(--gutter) 15px; gap: 20px; border: 0; flex-wrap: wrap; }
+.approval-document .staff-grades { margin-top: 15px; }
+.workflow-editor .ro-grid.document-body { padding: 15px var(--gutter) 0; }
+.workflow-editor .el-input__wrapper, .workflow-editor .el-select__wrapper { min-height: 36px; padding: 0 12px; }
+.workflow-list .el-table .el-table__cell .el-button { margin: 0 2px; padding: 2px 0; font-size: 13px; }
+.workflow-list .el-table .el-table__cell .el-button i { margin-right: 3px; }
+.diagram-dialog.el-dialog { padding: 0; border-radius: 5px; max-height: min(90vh, 730px); }
+.diagram-dialog.el-dialog.is-align-center { margin: auto; }
+.diagram-dialog .el-dialog__header { padding: 10px 40px 10px 15px; background: #f8f8f8; }
+.diagram-dialog .el-dialog__body { max-height: min(calc(90vh - 46px), 684px); }
+.diagram-dialog .approval-flowchart { width: min(480px, 100%); margin: 0 auto; }
+.diagram-dialog .approval-flow-node { width: min(180px, 100%); min-height: 52px; border-width: 2px; padding: 7px; align-content: center; }
+.diagram-dialog .approval-flow-node strong { font-weight: 400; }
+.diagram-dialog .approval-flow-node:is(.pending, .configured, .passed) { color: #1890ff; border-color: #1890ff; background: #e6f7ff; }
+.diagram-dialog .approval-flow-node.passed { color: #389e0d; border-color: #52c41a; background: #f6ffed; }
+.diagram-dialog .approval-flow-arrow { height: 40px; }
+@media (max-width: 720px) {
+  .approval-document .ro-item { grid-template-columns: 90px minmax(0, 1fr); }
+  .approval-document .document-footer { gap: 8px; }
+  .workflow-list .enterprise-table .el-table__cell.el-table-fixed-column--right { position: static !important; }
+}
+
+/* 项目专项方案到期提醒 */
+.plan-reminder-mask { background-color: rgb(0 0 0 / 50%); }
+.plan-reminder.el-dialog {
+  max-width: calc(100% - 24px);
+  padding: 0;
+  border-radius: 5px;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 20%);
+  overflow: hidden;
+}
+.plan-reminder .el-dialog__header {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  margin: 0;
+  padding: 10px 15px;
+  background: #f8f8f8;
+  border-bottom: 1px solid #eee;
+}
+.plan-reminder .el-dialog__title { font: 700 19px/25px Arial, sans-serif; color: #333; }
+.plan-reminder .el-dialog__headerbtn { height: 45px; width: 44px; font-size: 16px; display: grid; place-items: center; }
+.plan-reminder .el-dialog__headerbtn .el-dialog__close { color: #aaa; stroke: currentColor; stroke-width: 36; }
+.plan-reminder .el-dialog__body {
+  height: min(600px, calc(100dvh - 78px));
+  padding: 20px;
+  overflow: auto;
+  font: 14px/22px Arial, sans-serif;
+}
+.plan-reminder input {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  font: 14px Arial, sans-serif;
+}
+.plan-reminder input:focus { outline: 1px solid #1890ff; }
+.plan-reminder button:not(.el-dialog__headerbtn) {
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 15px;
+  color: white;
+  background: #1890ff;
+  cursor: pointer;
+}
+.plan-reminder button:hover { filter: brightness(.9); }
+.reminder-search { display: flex; gap: 8px; margin: 0 30px 15px 0; height: 34px; }
+.reminder-search input { flex: 1; }
+.reminder-search button { min-width: 59px; }
+.reminder-item { padding: 15px 20px; border: 1px solid #e8e8e8; border-radius: 4px; }
+.reminder-item + .reminder-item { margin-top: 5px; }
+.reminder-summary, .reminder-delay { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.reminder-summary { color: red; }
+.reminder-summary span { color: #409eff; }
+.plan-reminder .reminder-summary button:not(.el-dialog__headerbtn) { color: green; background: none; padding: 0; }
+.reminder-summary button:hover { text-decoration: underline; }
+.reminder-delay { margin: 5px 9px 0 0; color: #666; }
+.reminder-delay label { display: flex; gap: 8px; align-items: center; }
+.reminder-delay input { width: 123px; height: 29px; color: #666; }
+.reminder-delay button { height: 27px; }
+.reminder-empty { text-align: center; color: #909399; }
+
+@media (max-width: 540px) {
+  .plan-reminder .el-dialog__body { padding: 12px; }
+  .reminder-search, .reminder-delay { margin-right: 0; }
+  .reminder-item { padding: 10px; }
+  .reminder-summary, .reminder-delay { flex-wrap: wrap; }
+}
