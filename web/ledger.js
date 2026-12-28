@@ -21,7 +21,11 @@
       } else if (['startTime','endTime'].includes(key)) {
         params[key === 'startTime' ? 'from_createdAt' : 'to_createdAt'] = value;
       } else if (key === 'month') params.month = value;
-      else {
+      else if (schema.key === 'stocktakes' && key === 'category' && value === '食堂') {
+        params.in_category = '食堂,工人食堂,管理人员食堂,项目部食堂';
+      } else if (schema.key === 'employees' && key === 'category' && value === '收银') {
+        params.in_category = '收银,收银员';
+      } else {
         if (key === 'employeeId' && field.type === 'text') key = 'employeeName';
         params[(field.type === 'text' ? 'like_' : 'eq_') + key] = valueOf(schema.key, key, value);
       }
@@ -44,6 +48,7 @@
       case 'permission': return 'view';
       case 'module': return ['permissionLibrary','permissionSettings'].includes(schema.key) ? menuTitles[row.code] || row.code : row.module || row.moduleName;
       case 'supplierId': return row.supplierName || relationName('supplier',row.supplierId);
+      case 'category': if (schema.key === 'purchases' && row.category === '管理人员食堂') return '项目部食堂'; break;
       case 'employeeId': return row.employeeName || relationName('employee', row.employeeId);
       case 'previous': return row.previousName || row.previousId;
       case 'next': return row.nextName || row.nextId;

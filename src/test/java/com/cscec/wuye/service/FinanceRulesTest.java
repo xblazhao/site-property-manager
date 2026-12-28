@@ -10,6 +10,36 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FinanceRulesTest {
     @Test
+    void tenderLedgerUsesMonthlyFiguresAndNotTheLegacyBudgetDifference() {
+        var entries = List.of(Map.of("income", 1000, "laborCost", 200, "otherCost", 80, "net", 720,
+                        "coefficient", 0.5, "profit", 360),
+                Map.of("income", "50.91", "laborCost", 60, "otherCost", 0, "net", -9.09,
+                        "coefficient", "0.50", "profit", -4.55));
+        var row = new HashMap<String, Object>(Map.of("entries", entries, "estimatedSaving", 0));
+        FinanceRules.describe("tenders", row);
+        assertEquals(1050.91, row.get("income"));
+        assertEquals(260.0, row.get("laborCost"));
+        assertEquals(80.0, row.get("otherCost"));
+        assertEquals(710.91, row.get("estimatedSaving"));
+        assertEquals(0.5, row.get("coefficient"));
+        assertEquals(355.45, row.get("profit"));
+        assertSame(entries, row.get("entries"));
+    }
+
+    @Test
+    void tenderLedgerDoesNotInventAMixedCoefficientOrReplaceLegacyAmounts() {
+        var row = new HashMap<String, Object>(Map.of("entries", List.of(
+                Map.of("coefficient", 0.5), Map.of("coefficient", 0.4))));
+        FinanceRules.describe("tenders", row);
+        assertFalse(row.containsKey("coefficient"));
+        assertFalse(row.containsKey("estimatedSaving"));
+        var legacy = new HashMap<String, Object>(Map.of("budget", 320, "bidAmount", 290));
+        BusinessRules.calculate(null, "tenders", legacy);
+        FinanceRules.describe("tenders", legacy);
+        assertEquals(30.0, legacy.get("estimatedSaving"));
+    }
+
+    @Test
     void cashRegistersCalculateEachAverageAndTheCombinedLegacyAmounts() {
         var row = new HashMap<String, Object>(Map.of("canteenIncome", "60.04", "canteenCount", 3,
                 "marketIncome", 9.99, "marketCount", 2, "stock", 400, "income", 9999, "transactions", 30));

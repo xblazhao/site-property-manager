@@ -39,6 +39,7 @@ final class FinanceRules {
     /** Adapt legacy detail rows for the new monthly forms without mutating the stored record. */
     static void describe(String module, Map<String, Object> row) {
         switch (module) {
+            case "tenders" -> describeTender(row);
             case "cashierRecords" -> {
                 if (!hasDetails(row, CASHIER_FIELDS) && row.containsKey("income")) {
                     String type = str(row.get("businessType"));
@@ -83,6 +84,28 @@ final class FinanceRules {
             }
             default -> { }
         }
+    }
+
+    // List and export use the monthly figures entered on the four tender sheets.
+    // This is a projection, so even old saved sheets work without a data migration.
+    private static void describeTender(Map<String, Object> row) {
+        if (!(row.get("entries") instanceof List<?> entries) || entries.isEmpty()) return;
+        Map<String, BigDecimal> amounts = new HashMap<>();
+        Set<Double> coefficients = new java.util.HashSet<>();
+        for (Object entry : entries) {
+            if (!(entry instanceof Map<?, ?> line)) continue;
+            for (String key : List.of("income", "laborCost", "otherCost", "net", "profit")) {
+                if (str(line.get(key)).isBlank()) continue;
+                double amount = number(line.get(key));
+                if (Double.isFinite(amount)) amounts.merge(key, BigDecimal.valueOf(amount), BigDecimal::add);
+            }
+            if (!str(line.get("coefficient")).isBlank()) coefficients.add(number(line.get("coefficient")));
+        }
+        row.remove("estimatedSaving"); // older versions wrote a zero from the unused budget fields
+        amounts.forEach((key, amount) -> row.put("net".equals(key) ? "estimatedSaving" : key,
+                amount.setScale(2, RoundingMode.HALF_UP).doubleValue()));
+        if (coefficients.size() == 1) row.put("coefficient", coefficients.iterator().next());
+        else row.remove("coefficient"); // no single coefficient applies to the whole project
     }
 
     static void calculate(BusinessService store, String module, Map<String, Object> row) {

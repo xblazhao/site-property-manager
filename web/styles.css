@@ -99,9 +99,19 @@ button:focus-visible, .el-button:focus-visible { outline: 2px solid var(--primar
 .main-menu.el-menu { width: 100%; border: none; padding: 12px 0; }
 .main-menu, .el-menu--popup { --el-menu-base-level-padding: 10px; --el-menu-level-padding: 20px; --el-menu-text-color: #5f6368; --el-menu-item-height: 39px; --el-menu-sub-item-height: 39px; }
 .main-menu :is(.el-menu-item, .el-sub-menu__title) { font: 14px Arial, sans-serif; height: 39px; color: #5f6368; padding-right: 10px; }
-.main-menu .el-sub-menu__icon-arrow { right: 14px; color: inherit; font-weight: 900; }
+.main-menu .el-sub-menu__icon-arrow {
+  top: 0;
+  bottom: 0;
+  right: 10px;
+  margin: auto 0;
+  width: 16px;
+  height: 16px;
+  color: inherit;
+  transform-origin: center;
+}
 .main-menu .el-sub-menu__icon-arrow svg { display: none; }
-.main-menu .el-sub-menu__icon-arrow::before { content: "\f054"; font-family: "Font Awesome 6 Free"; font-size: 12px; font-weight: 900; }
+/* Reset the <i> element's italic style so both arms of the chevron stay symmetric. */
+.main-menu .el-sub-menu__icon-arrow::before { content: "\f054"; font: normal 900 12px/1 "Font Awesome 6 Free"; }
 .main-menu .is-opened > .el-sub-menu__title .el-sub-menu__icon-arrow { transform: rotate(90deg) !important; }
 .main-menu .el-menu-item:hover, .main-menu .el-sub-menu__title:hover { background: #f5f7fa; }
 .main-menu .el-menu-item.is-active, .main-menu .el-sub-menu.is-opened > .el-sub-menu__title { background: var(--primary-soft); color: var(--primary); }
@@ -162,12 +172,13 @@ button:focus-visible, .el-button:focus-visible { outline: 2px solid var(--primar
 .btn-back.el-button { color:#333; background:#efefef; }
 .table-wrap { flex:1 0 160px; min-height:0; margin:0 var(--gutter); }
 .table-wrap.empty-table { flex:0 0 92px; }
+.table-wrap.empty-table:has(.el-table__header tr:nth-child(2)) { flex-basis:158px; }
 .enterprise-table.el-table { --el-table-border-color:var(--line); --el-table-header-bg-color:var(--table-head); --el-table-text-color:#2c3e50; --el-table-header-text-color:#475569; --el-table-row-hover-bg-color:#f0f7ff; font:14px/1.6 Arial,sans-serif; }
 .enterprise-table .el-table__header th.el-table__cell { height:41px; padding:7px 0; font-weight:600; text-align:center; }
 .enterprise-table .el-table__row td.el-table__cell { height:52px; padding:8px 0; text-align:center; }
 .todo-page .enterprise-table .el-table__row td.el-table__cell { height:61px; }
 .enterprise-table .el-table__cell .cell { padding:0 4px; line-height:22px; }
-.enterprise-table .el-table__header .cell { white-space:nowrap; text-overflow:ellipsis; }
+.enterprise-table .el-table__header .cell { white-space:pre-line; overflow-wrap:anywhere; }
 .enterprise-table .el-table__fixed-right-patch, .enterprise-table .el-table-fixed-column--right::before { box-shadow:none !important; }
 .enterprise-table .el-checkbox__inner { width:16px; height:16px; border-color:#888; }
 .enterprise-table .el-table__footer td.el-table__cell { background:var(--table-head); font-weight:600; text-align:center; }
@@ -365,7 +376,6 @@ button:focus-visible, .el-button:focus-visible { outline: 2px solid var(--primar
 .ledger-editor .file-field .file-help { flex:1; min-width:100px; }
 .location-fields { display:flex; gap:20px; flex-wrap:wrap; margin-top:20px; }
 .filter-actions .outline-dark.el-button { background:#efefef; border:0; color:#000; height:33px; }
-.enterprise-table .el-table__header th.el-table__cell:not(.el-table-fixed-column--right):nth-child(n+3) .cell { padding:0 8px; }
 .list-page .enterprise-table .el-table__row td.el-table__cell { overflow-wrap:anywhere; }
 .ledger-editor .el-form-item__label { flex-shrink:0; }
 @media (max-width:720px) {

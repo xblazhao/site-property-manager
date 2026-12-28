@@ -43,8 +43,11 @@
           form.period = [p.startDate,p.endDate].filter(Boolean).join(' 至 ');
           form.cycle = p.contractDuration;
           if (isProfit) {
-            const account = props.accounts?.find(a => a.projectId === id);
-            form.accountName = account?.accountName || '';
+            const accounts = (props.accounts || []).filter(a => a.projectId === id);
+            const account = accounts.length === 1 ? accounts[0] : null;
+            for (const key of ['accountName','bank','accountNo','openedAt','creator','reviewer']) {
+              form[key] = account?.[key] ?? '';
+            }
           } else {
             form.partyA = p.branch;
             form.partyB = p.name;

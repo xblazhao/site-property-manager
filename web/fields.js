@@ -122,7 +122,8 @@
   schemas.propertyAssessments.fields = [parentBranch,projectField,{...period,initial:''}, text('unitName','物业单位'), detailTable('考核内容')];
   for (const [key, unit] of [['ciAssessments','CI'],['securityAssessments','安保']]) {
     const ci = key === 'ciAssessments';
-    schemas[key].fields = [projectField,text('unitName',unit+'单位名称',true),ci ? f('period','考核季度','quarter',{required:true}) : period,
+    schemas[key].fields = [projectField,text('unitName',unit+'单位名称',true),
+      ...(ci ? [] : [text('subcontractType','分包类别')]), ci ? f('period','考核季度','quarter',{required:true}) : period,
       f('scoreDate','考核时间','date',{ required:true }),f('assessed',ci ? '本季度是否有考核' : '本月是否有考核','checkbox'), detailTable('考核内容')];
   }
   schemas.bonusRequests.fields = [branch,project(),f('period','年月','month',{required:true}),text('reason','用途',true),money('amount','总金额',true),text('remark','备注'),file(),detailTable('人员信息')];

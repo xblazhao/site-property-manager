@@ -78,7 +78,7 @@
       ...(property ? [{ ...select('mode', '模式', ['无', '新模式', '老模式'], true), initial: '无' }] : []),
       money('contractAmount', '合同额(' + prefix + '含税)(元)', true), amount('contractWithoutTax', '合同额(' + prefix + '不含税)'),
       ...(property ? [
-        f('laborCount', '工勤人员数量', 'number', { min: 0 }), amount('laborCost', '工勤人员成本'),
+        f('laborCount', '工勤人员数量', 'number', { min: 0 }), amount('laborCost', '工勤人员成本'), amount('temporaryFee', '临建费'),
         ratio('profitRatio', '分配比例'), amount('estimatedProfit', '预计分配利润'),
         ratio('canteenMargin', '食堂毛利率'), ratio('marketMargin', '超市毛利率'), ratio('seatRate', '中标上座率')
       ] : [money('targetCost', '目标成本(' + prefix + '含税)'), money('targetWithoutTax', '目标成本(' + prefix + '不含税)')]),

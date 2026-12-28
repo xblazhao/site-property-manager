@@ -34,6 +34,21 @@ test('search maps labels to local status codes and keeps both date ranges', () =
   }), { eq_status:'已审批',eq_branch:'甲',like_billNo:'FK',from_receiptStart:'2026-01-01',to_receiptStart:'2026-01-31',to_receiptEnd:'2026-02-28' });
   assert.deepEqual(ledger.query(schemas.projects,{id:'A',entryDate:['','']}),{eq_id:'A'});
 });
+test('category filters match saved canteen and cashier values without affecting other ledgers', () => {
+  assert.deepEqual(ledger.query(schemas.stocktakes,{category:'食堂'}),{in_category:'食堂,工人食堂,管理人员食堂,项目部食堂'});
+  assert.deepEqual(ledger.query(schemas.stocktakes,{category:'超市'}),{eq_category:'超市'});
+  assert.deepEqual(ledger.query(schemas.employees,{category:'收银'}),{in_category:'收银,收银员'});
+  assert.deepEqual(ledger.query(schemas.purchases,{category:'项目部食堂'}),{eq_category:'管理人员食堂'});
+  assert.equal(ledger.display(schemas.purchases,{category:'管理人员食堂'},'category',ctx),'项目部食堂');
+});
+test('contract and assessment list values can be entered from the corresponding forms', () => {
+  for (const [module, key, type] of [['propertyContracts','temporaryFee','number'],['securityAssessments','subcontractType','text']]) {
+    assert.ok(schemas[module].layout.columns.some(([id]) => id === key));
+    assert.ok(schemas[module].fields.some(f => f.key === key && f.type === type && !f.readonly && !f.auto));
+  }
+  assert.ok(!schemas.ciAssessments.fields.some(f => f.key === 'subcontractType'));
+  assert.ok(!schemas.ciContracts.fields.some(f => f.key === 'temporaryFee'));
+});
 test('attendance counts unique days and preserves the module project scope',async () => {
   const rows = ['A','A','B'].map(projectId => ({projectId,date:'2026-02-01',employeeId:'E'}));
   const result = await ledger.report('attendanceStats',{},async () => rows,ctx);

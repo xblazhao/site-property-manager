@@ -53,7 +53,7 @@ final class BusinessRules {
             row.put("totalScore", round(number(row.get("inspectionScore")) * 0.7
                     + number(row.get("surveyScore")) * 0.3));
         }
-        if ("tenders".equals(module)) {
+        if ("tenders".equals(module) && (row.containsKey("budget") || row.containsKey("bidAmount"))) {
             row.put("estimatedSaving", round(number(row.get("budget")) - number(row.get("bidAmount"))));
         }
         if (BusinessService.PAYMENT_MODULES.contains(module)) validatePayment(store, module, row);

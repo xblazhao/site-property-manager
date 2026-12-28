@@ -608,8 +608,10 @@
         const fieldMap = Object.fromEntries(schema.value.fields.map(field => [field.key, field]));
         if (layout) return layout.columns.map(([key,label,width,group]) => {
           const field = fieldMap[key];
-          return { key, field, label, width, group, link: key === schema.value.linkColumn || key === 'billNo',
-            money: !!field && isMoneyField(field), text: row => C.ledger.display(schema.value,row,key,context()) ?? '' };
+          const money = !!field && isMoneyField(field);
+          return { key, field, label, width: group && money ? Math.max(width, 100) : width, group,
+            link: key === schema.value.linkColumn || key === 'billNo', money,
+            text: row => C.ledger.display(schema.value,row,key,context()) ?? '' };
         });
         const keys = schema.value.columns || schema.value.fields.filter(field => field.list !== false && !['textarea', 'file', 'password', 'items', 'purchaseMulti', 'moduleSelection'].includes(field.type)).slice(0, 13).map(field => field.key);
         const result = keys.map(key => {
@@ -853,20 +855,32 @@
         });
         return result;
       });
+      const clearProjectLinks = () => {
+        if ('employeeId' in form) form.employeeId = '';
+        if ('accountId' in form) form.accountId = '';
+        if ('purchaseIds' in form) form.purchaseIds = [];
+        if (['salaryPayments','staffAssessments'].includes(key)) form.items = [];
+        if (key === 'salaryPayments') form.amount = undefined;
+        if (key === 'projectLocations') {
+          const project = projectOptions.value.find(item => item.id === form.projectId);
+          for (const k of ['longitude','latitude','radius']) form[k] = project?.[k] ?? undefined;
+        }
+      };
       const changeRelation = field => {
-        if (field.type === 'branch' && form.branch && projectBranch(form.projectId) !== form.branch) { form.projectId = ''; if (form.items) form.items = []; }
+        if (field.type === 'branch' && form.branch && projectBranch(form.projectId) !== form.branch) {
+          form.projectId = '';
+          clearProjectLinks();
+        }
         if (field.type === 'flow') { form.previousId = form.nextId = form.roleId = ''; }
         if (field.key === 'projectId') {
           if ('branch' in form) form.branch = projectBranch(form.projectId);
-          if ('employeeId' in form) form.employeeId = '';
-          if ('accountId' in form) form.accountId = '';
-          if ('purchaseIds' in form) form.purchaseIds = [];
-          if (['salaryPayments','staffAssessments'].includes(key)) form.items = [];
+          clearProjectLinks();
         }
         if (props.schemaKey === 'organizations' && field.key === 'type') form.parentId = '';
         if (props.schemaKey === 'purchases' && field.key === 'supplierId') {
           const supplier = (state.data.suppliers || []).find(row => row.id === form.supplierId);
-          if (supplier) { form.supplierContact = supplier.contact || form.supplierContact; form.supplierPhone = supplier.phone || form.supplierPhone; }
+          form.supplierContact = supplier?.contact || '';
+          form.supplierPhone = supplier?.phone || '';
         }
         if (props.schemaKey !== 'positions') return;
         if (field.key === 'organizationType') form.organizationId = '';
@@ -902,7 +916,7 @@
           else if (field.type === 'month') form[field.key] = serverMonth();
           else if (field.type === 'date' || ['purchaseDate', 'paymentDate', 'scoreDate', 'recordDate'].includes(field.key)) form[field.key] = serverDate();
           else if (['longitude', 'latitude', 'radius'].includes(field.key)) {
-            const project = state.data.projects.find(item => item.id === (row?.projectId || state.user.projectId)) || state.data.projects[0];
+            const project = projectOptions.value.find(item => item.id === form.projectId);
             form[field.key] = project?.[field.key] ?? undefined;
           } else if (field.type === 'select' && !schema.value.workflow && field.key === 'status') {
             const option = field.options?.[0];
@@ -983,7 +997,10 @@
       watch(() => form.purchaseIds, ids => {
         if (props.schemaKey !== 'materialPayments') return;
         form.receiptTotal = selectedOrders.value.reduce((sum,row) => sum + num(row.actualAmount),0);
-        if (!ids?.length) return;
+        if (!ids?.length) {
+          form.amount = undefined;
+          return;
+        }
         const first = (state.data.purchases || []).find(row => row.id === ids[0]);
         if (first && !form.projectId) form.projectId = first.projectId;
         if (first && !form.supplierId) form.supplierId = first.supplierId;
@@ -1013,7 +1030,7 @@
           const values = { ...form };
           if (['purchases','materialPayments'].includes(key)) delete values.branch;
           if (key === 'materialPayments' && (!form.receiptEnd || form.receiptStart > form.receiptEnd)) return ElMessage.warning('请选择有效的收货时间区间');
-          if (key === 'profitDistributions' && (values.companyRatio == null || !(values.companyRatio >= 0 && values.companyRatio <= 100))) return ElMessage.warning('请填写 0 至 100 的分配比例');
+          if (key === 'profitDistributions' && (values.companyRatio == null || values.companyRatio === '' || !(values.companyRatio >= 0 && values.companyRatio <= 100))) return ElMessage.warning('请填写 0 至 100 的分配比例');
           if (key === 'projects' && values.contractAmount != null) values.contractAmount = Math.round(values.contractAmount * 1000000) / 100;
           if (key === 'purchases' && !form.items.some(line => line.materialName?.trim())) return ElMessage.warning('请填写物资清单');
           if (key === 'salaryPayments' && values.items?.length) delete values.employeeId;
@@ -1306,7 +1323,7 @@
         if (key === 'materialPayments') watch(() => form.supplierId, id => {
           const supplier = (state.data.suppliers || []).find(row => row.id === id);
           for (const k of ['bank','bankName','accountNo']) form[k] = supplier?.[k] || '';
-        });
+        }, { immediate: !dialog.row?.id });
         if (key === 'workflowNodes') {
           for (const f of schema.value.fields) f.calculated = f.key !== 'roleId' && (Number(dialog.row?.enabled) === 1 || !!dialog.row?.publishedAt || (f.type === 'flow' && !!dialog.row?.id));
         }
@@ -1385,7 +1402,7 @@
             <el-table-column type="index" label="序号" width="60" :index="index => (page - 1) * size + index + 1" />
             <template v-for="column in columnGroups" :key="column.key">
               <el-table-column v-if="column.children" :label="column.label">
-                <el-table-column v-for="child in column.children" :key="child.key" :prop="child.key" :label="child.label" :min-width="child.width">
+                <el-table-column v-for="child in column.children" :key="child.key" :prop="child.key" :label="child.label" :min-width="child.width" show-overflow-tooltip>
                   <template #default="{ row }">{{ child.text(row) }}</template>
                 </el-table-column>
               </el-table-column>
@@ -1561,10 +1578,10 @@
                     </fieldset>
                   </el-checkbox-group>
                   <div v-else-if="field.type === 'project' && ['purchases','materialPayments'].includes(schema.key)" class="form-pair">
-                    <el-select v-model="form.branch" placeholder="请选择" clearable filterable @change="form.projectId=''">
+                    <el-select v-model="form.branch" placeholder="请选择" clearable filterable @change="changeRelation({type:'branch'})">
                       <el-option v-for="b in projectBranches" :key="b" :value="b" :label="b" />
                     </el-select>
-                    <el-select v-model="form.projectId" placeholder="请选择" clearable filterable @change="form.branch=projectBranch(form.projectId)">
+                    <el-select v-model="form.projectId" placeholder="请选择" clearable filterable @change="changeRelation(field)">
                       <el-option v-for="p in optionsFor(field,form,true)" :key="p.value" :value="p.value" :label="p.label" />
                     </el-select>
                   </div>
@@ -1588,8 +1605,7 @@
                     <el-input v-model="form[field.key]" type="password" :placeholder="field.placeholder || '请输入密码'" autocomplete="new-password" show-password />
                     <el-button v-if="schema.key === 'users'" @click="generatePassword">生成随机密码</el-button>
                   </div>
-                  <input v-else-if="field.type === 'date'" class="date-control" v-model="form[field.key]" :disabled="field.calculated" type="date" :aria-label="field.label" />
-                  <input v-else-if="field.type === 'month'" class="date-control" v-model="form[field.key]" :disabled="field.calculated" type="month" :aria-label="field.label" />
+                  <input v-else-if="['date','month','time'].includes(field.type)" class="date-control" v-model="form[field.key]" :disabled="field.calculated" :type="field.type" :aria-label="field.label" />
                   <el-date-picker v-else-if="field.type === 'datetime-local'" v-model="form[field.key]" type="datetime" value-format="YYYY-MM-DD HH:mm:00" />
                   <div v-else-if="field.type === 'file'" class="file-field">
                     <label>选择文件<input type="file" :aria-label="field.label" @change="event => onFileChange(field, event)" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg"></label>
