@@ -9,3 +9,10 @@ config/application.properties
 web/node_modules/
 .idea/
 *.iws
+*.iml
+
+**/target/
+
+.env
+deploy/.env
+deploy/secrets/

@@ -1,25 +1,64 @@
-# 回归测试
+# 若依版回归测试
 
-在源码根目录用 JDK 17+ 执行 `.\mvnw.cmd clean verify`，Linux 或 macOS 使用 `sh ./mvnw clean verify`。常规构建仅运行单元测试。前端测试需要 Node.js 18+，执行 `node --test src/test/web/ledger.test.cjs`。
+## 常规构建
 
-## MySQL 集成测试
-
-只使用本机隔离的 MySQL 8 空库。两组测试各使用一个新库，测试类会检查 `127.0.0.1`、显式端口、以 `wuye_test_` 开头的库名以及空表条件。准备两个独立空库并授予测试账号迁移、读写权限。请在新终端设置 `DB_USERNAME`、`DB_PASSWORD` 和临时的 `APP_BOOTSTRAP_ADMIN_PASSWORD`，后者须为 15 至 128 位。请勿指向业务库。
+在源码根目录安装 JDK 17+ 和 Node.js 22+ 后执行。Windows 使用 Maven Wrapper，Linux 或 macOS 把第一行换成 `sh ./mvnw clean verify`。常规测试不读取生产数据库。
 
 ```powershell
-$env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/wuye_test_demo?serverTimezone=Asia/Shanghai'
-$env:APP_INITIALIZE_DEMO = 'true'
-.\mvnw.cmd "-Dtest=BusinessServiceMySqlIT" test
-
-$env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/wuye_test_prod?serverTimezone=Asia/Shanghai'
-$env:APP_INITIALIZE_DEMO = 'false'
-.\mvnw.cmd "-Dtest=ProductionInitializationMySqlIT" test
+.\mvnw.cmd clean verify
+npm --prefix ruoyi-ui ci
+npm --prefix ruoyi-ui test
+npm --prefix ruoyi-ui run build:prod
 ```
 
-- 演示库覆盖公司至项目逐级开户、跨组织限制、兼岗保护、管理岗位撤销、项目隔离、岗位权限、资料授权、会话失效、工单巡检、收费、宿舍、进销存、营收审批、付款限额、驳回重提和流程版本。
-- 正式初始化库覆盖组织、项目、工资审批、凭证、流程版本与重启。没有提供有效管理员密码时，测试只检查拒绝初始化路径。
-- 运行后由测试人员清理本次创建的临时库和环境变量。重复执行应重新创建空库。
+Java 测试覆盖采购明细金额、验收、结算、报表、组织结构、会话和请求处理。前端测试核对数据库菜单、模块权限、字段和审批配置、路由组件存在性、Vue 模板编译及两步审批界面。ECharts 使用真实 SVG 渲染测试，覆盖跨年半年趋势、收缴率、项目服务量和长周期缩放。
 
-## 界面复核
+## 独立 MySQL 8 集成测试
 
-用本机演示配置启动。打开登录页并核对系统名称。管理员登录后检查运营看板，使用 Ctrl K 搜索收费台账，登记部分收款。查看待跟进工单并派单。新建小卖部库存后销售部分商品，在实时库存和销售汇总核对数量和金额。切换至手机宽度，验证侧栏折叠、收费记录、对话框和退出登录。
+每组使用不同的本机空库。连接必须显式写出 127.0.0.1 和端口，库名以 `wuye_test_` 开头。三个测试类会检查空库。请勿连接正式或正在演示的数据库。
+
+先在专用测试终端配置 `DB_USERNAME`、`DB_PASSWORD` 和 15 至 128 位临时 `APP_BOOTSTRAP_ADMIN_PASSWORD`。账号需要空库上的迁移及读写权限。以下示例假设已建好四个空库。
+
+```powershell
+$env:APP_INITIALIZE_DEMO='true'
+$env:DB_URL='jdbc:mysql://127.0.0.1:3306/wuye_test_domain?serverTimezone=Asia/Shanghai'
+.\mvnw.cmd "-Dtest=BusinessServiceMySqlIT" test
+
+$env:APP_INITIALIZE_DEMO='false'
+$env:DB_URL='jdbc:mysql://127.0.0.1:3306/wuye_test_prod?serverTimezone=Asia/Shanghai'
+.\mvnw.cmd "-Dtest=ProductionInitializationMySqlIT" test
+
+$env:APP_INITIALIZE_DEMO='true'
+$env:DB_URL='jdbc:mysql://127.0.0.1:3306/wuye_test_http?serverTimezone=Asia/Shanghai'
+.\mvnw.cmd "-Dtest=RuoYiPropertyMySqlIT" test
+```
+
+| 测试类 | 验收范围 |
+| --- | --- |
+| BusinessServiceMySqlIT | 分级开户、跨组织限制、兼岗保护、权限回收、按钮按项目授权、资料角色限制、审批版本、工单巡检、收费、宿舍、库存与财务 |
+| ProductionInitializationMySqlIT | 正式空库、实名经办、独立审批、工资、凭证、流程版本和重启后原审批记录 |
+| RuoYiPropertyMySqlIT | 启动真实 Spring 上下文，使用 MockMvc 和 Spring Security 过滤链，核对 40 个入口、列表分页、收货前置校验、两次审批、驳回重提、附件和动态去重 |
+
+### 中间件联调
+
+另设专用测试 Redis 数据库、RabbitMQ vhost、签名密钥及全新 ES 索引。先按 [中间件手册](../../docs/若依架构与中间件.md) 配好测试端点与认证环境变量。不要与正在使用的实例共用 vhost 或索引。
+
+```powershell
+$env:RUOYI_TOKEN_STORE='redis'
+$env:WUYE_MQ_ENABLED='true'
+$env:RABBITMQ_VHOST='/wuye_test_01'
+$env:WUYE_ES_ENABLED='true'
+$env:WUYE_ES_INDEX='wuye-isolated-test-01'
+$env:DB_URL='jdbc:mysql://127.0.0.1:3306/wuye_test_services?serverTimezone=Asia/Shanghai'
+.\mvnw.cmd "-Dtest=RuoYiPropertyMySqlIT" test
+```
+
+启用 Redis 时测试会使用相同请求标识再次写入并断言返回 409。启用 ES 时要求同步完成且响应引擎是 Elasticsearch，不能仅依赖本地回退通过。MQ 启用时等待真实消费者落库后再校验三条采购动态。测试完成后由维护者清理本次创建的专用测试资源。
+
+## 浏览器和升级验证
+
+1. 用 Vite 开发服务器、生产 dist 各执行一次。管理员打开运营看板，切换 ECharts 图表和项目类型，验证数值。检查所有菜单和新增表单，在手机宽度测试侧栏、搜索和列表。
+2. 工地后勤申请采购，独立审核人批准，后勤实际收货，财务按实收金额发起第二次审批。终审前后分别记录库存、累计付款和资金余额。验证资料和凭证下载。
+3. 在另一项目用物业客服角色搜索同一商品，应无越权结果。搜索本项目工单可以打开详情。检查兼岗账号只有授权项目可执行受限操作。
+4. 在隔离环境停止 ES、Redis、RabbitMQ，分别确认授权检索回退、认证失败和通知待投递。恢复后核对索引、会话重新登录和通知唯一性。
+5. 用 2.0.0 创建含旧账号、岗位、待批采购单和附件的测试库，停写备份后启动新版。统计四张目录表加剩余业务表的总数，验证旧账号登录、审批继续办理、附件字节一致。

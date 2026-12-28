@@ -1,10 +1,30 @@
 # XXX物业管理系统
 
-**第一次安装请先看 [新手部署指南](docs/新手部署指南.md)。** 下载运行包后请完整解压，双击“先看这里.html”。按指南安装 Java、MySQL 并创建专用试用库，再双击“demo.bat”。下面的配置命令供维护人员参考，已按新手指南试用时不用再做一遍。
+**v3.0.0 · 若依前后端分离版**　[新手部署](docs/新手部署指南.md) · [升级与回退](RELEASE.md) · [技术说明](docs/若依架构与中间件.md) · [企业评审](docs/企业使用评审.md) · [测试说明](src/test/README.md)
 
-**v2.0.0 · 物业企业版**　[发布与升级说明](RELEASE.md) · [企业使用评审](docs/企业使用评审.md) · [回归测试](src/test/README.md)
+面向住宅、写字楼、商业、园区、工地和综合物业。一个公司可以同时管理小区和工地营地，分公司和项目只能处理授权范围的数据。首页按岗位显示运营看板或待办中心。
 
-供一家物业公司的总部、分公司和项目团队使用。住宅、写字楼、商业、园区、工地和综合项目可以共用同一套组织、人员、合同和资金台账。管理员按岗位分配业务模块，同一项目可以同时开通客户服务和餐饮零售。
+**第一次使用请解压运行包，先双击“先看这里.html”。** 按图文步骤准备 Java 和 MySQL。新库没有预设登录密码。已有部署先备份数据库、上传目录、原配置和程序，并在副本中演练。v3 会迁移四类系统数据。
+
+## 两次审批如何办理
+
+| 步骤 | 操作人 | 在哪里操作 | 对库存和余额的影响 |
+| --- | --- | --- | --- |
+| 1. 采购事前审批 | 基层采购员 | 采购与库存 → 采购收货 → 新增采购申请。选择管理人员食堂、工人食堂、小卖部或物业仓库，填写计划数量和单价，提交。审批人在待办中心核对采购预算 | 审批前不得收货。批准采购不会增加库存或扣款 |
+| 2. 验收 | 收货人 | 在已批准的采购单上点击「验收入库」，按实际到货量和价格登记，可附送货单、照片及差异备注 | 确认后生成入库单号，按实收数量入库一次 |
+| 3. 收货付款事后审批 | 财务或获授权的项目经办员 | 财务付款 → 物资付款 → 新增收货付款申请。勾选同项目同供应商的收货单，选择账户和付款金额，提交独立的付款流程。兼有采购和付款权限的人员也可从采购单点「申请付款」 | 审批中、驳回时余额不变。同一收货单不允许同时有两笔待审付款 |
+| 4. 复核入账 | 付款审批人 | 在待办中心核对原采购单号、事前批准信息、实收明细、验收附件、已付及本次金额，审批后可补传支付凭证 | 仅付款终审通过才扣减账户并累计已付，不会重复入库 |
+
+例如计划采购 30 瓶牛奶，每瓶 3.50 元，事前报批 105 元。验收退回 2 瓶，按 28 瓶入库，付款单按 98 元报批。初始余额 20,000 元，付款终审后为 19,902 元。系统记录内部核算，实际转账仍由银行渠道办理。
+
+两步分别使用 `purchases` 和 `materialPayments` 流程，各有单号、版本及审批记录。默认由管理员独立审核。企业应分别在「流程节点」指定采购审核和财务审核角色。发起人不可自审。工地后勤默认能申请采购，付款由财务经办人员接手。需要由同一名基层员工发起两张单据时，管理员另行授予本项目的物资付款模块、录入和提交权限。
+
+## 检索和数据分析
+
+- **业务搜索**是独立页面。可组合关键词、模块、项目、月份和状态，查询工单、巡检、合同、收费、供应商、采购、付款、库存、领退、盘点、销售和资料。只显示当前账号有权读取的记录。页面会标明实际检索引擎。
+- **Ctrl K / ⌘ K** 用来找菜单。只要输入功能名称就可以从当前页面跳转。桌面支持多标签，手机台账按记录展示。刷新页面前请先保存表单。
+- **运营看板**使用 Apache ECharts 展示收支趋势、项目收缴率及服务量。选择单月时趋势图展示截至该月的六个月，其他指标按所选期统计。点击「看月明细」可按月对账，金额精确到分。点击项目柱形可筛选项目。
+- **右上角铃铛**可查审批待办和业务动态。「系统管理 → 操作日志」可查看业务日志、若依操作日志、登录日志、运行状态。操作日志只记录必要的操作元数据。
 
 ## 用哪些功能
 
@@ -20,7 +40,6 @@
 | 查经营情况 | 运营看板按期间、项目类型和项目筛选。收费、工单巡检和经营收支各有一张明细表。收银收入与经营月报分列 |
 | 维护人员和内控 | 员工档案、考勤、补卡、请假、服务合同、资料库、角色授权、流程版本和操作日志 |
 
-登录后有看板权限的人员先进入运营看板，其他人员进入待办中心。按 **Ctrl K** 或 **⌘ K** 搜索有权访问的功能。桌面支持多标签，手机端普通台账改用逐条展示。刷新页面前请先保存正在填写的内容。
 
 ## 开通第一个项目
 
@@ -38,7 +57,7 @@
 | 财务 | 收费台账、资金账户、必要的付款模块和经营月报 |
 | 项目负责人 | 运营看板、分管业务和相关审批节点。工资付款应单独授权 |
 
-看板角色能够看到获授权项目的汇总金额。普通业务模块通常同时授予查看、录入、编辑未锁定记录和导出能力。未分配有效岗位的普通账号只有待办入口。系统管理员可维护全部项目，日常操作请使用实名业务账号。
+看板角色能够看到获授权项目的汇总金额。管理员可到「权限设置」按角色收回新增、编辑、提交、审批、收货、收款、上传凭证或导出权限。未分配有效岗位的普通账号只有待办入口。系统管理员可维护全部项目，日常操作请使用实名业务账号。
 
 ## 总部、分公司与项目如何分级管理
 
@@ -80,61 +99,45 @@
 
 ## 安装与运行
 
-使用 JDK 17 或更高版本、MySQL 8.x。后端为 Java 内嵌 HTTP 服务，使用 HikariCP、Flyway 和 Jackson。前端为 Vue 3、Element Plus 与 Axios，静态依赖随 `web/` 提供，部署无需 Node.js。
+本项目从 [RuoYi-Vue 的 Spring Boot 3 分支](https://github.com/yangzongzhuan/RuoYi-Vue/tree/springboot3) 和 [RuoYi-Vue3](https://github.com/yangzongzhuan/RuoYi-Vue3) 提取并定制使用中的模块。上游版本 3.9.3，应用版本 3.0.0。若依许可保留在 [LICENSE-RuoYi](LICENSE-RuoYi) 和 [前端许可](ruoyi-ui/LICENSE)。图标采用 Element Plus Icons 和 [Font Awesome Free](ruoyi-ui/public/vendor/fontawesome/LICENSE.txt)。
 
-### 1. 构建或解压
+| 环境 | 需要的软件 | 怎么启动 |
+| --- | --- | --- |
+| 本机体验 | JDK 17+、MySQL 8、浏览器 | Windows 运行包双击 `demo.bat`。使用独立试用库、本地会话、本地通知投递和授权范围检索，在 8080 预览已构建的前端 |
+| 开发调试 | JDK 17+、MySQL 8、Node.js 22+、npm | 分别启动 Java 后端和 Vite。Vite 仅绑定本机 5173，把 `/api/` 代理到 8081 |
+| 企业环境 | MySQL 8、Redis、RabbitMQ、Elasticsearch 8、HTTPS 反向代理 | 后端独立进程，Nginx 部署前端。按 [企业部署](docs/若依架构与中间件.md) 开通三个中间件 |
 
-源码分支为 `refactor/property-company`。在项目根目录执行 Windows 命令 `.\mvnw.cmd clean verify`，Linux 或 macOS 使用 `sh ./mvnw clean verify`。首次构建需要下载 Maven 和依赖。已解压运行包可跳过构建。运行目录中必须同时存在 `target/wuye-management.jar` 和 `web/index.html`。
+### 从源码构建
 
-### 2. 准备独立数据库
-
-以下示例仅适用于应用与 MySQL 在同一台机器。将密码占位符替换为独立生成的数据库密码，库名和账号可自行调整。演示和生产分别使用独立空库。
-
-```sql
-CREATE DATABASE wuye CHARACTER SET utf8mb4;
-CREATE USER 'wuye_app'@'127.0.0.1' IDENTIFIED BY '替换为独立的强密码';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
-ON wuye.* TO 'wuye_app'@'127.0.0.1';
-```
-
-应用启动时执行 Flyway V1 至 V6。请保留原始脚本和校验值。数据库跨主机时请配置可信证书并使用校验主机名的 TLS 连接。
-
-### 3. Windows 本机试用
-
-在运行目录打开 PowerShell。示例仅监听本机，使用本机 HTTP 模式。第一次启动会要求管理员初始密码，长度 15 至 128 位。没有通用默认密码。
+在项目根目录用 PowerShell 执行以下命令。Linux 或 macOS 将第一条改为 `sh ./mvnw clean verify`。构建过程不连接数据库。
 
 ```powershell
-$env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/wuye?serverTimezone=Asia/Shanghai'
-$env:DB_USERNAME = 'wuye_app'
-$env:DB_PASSWORD = (Get-Credential -UserName 'wuye_app' -Message '输入数据库密码').GetNetworkCredential().Password
-$env:APP_INITIALIZE_DEMO = 'true'
-$env:APP_COOKIE_SECURE = 'false'
-$env:APP_BOOTSTRAP_ADMIN_PASSWORD = (Get-Credential -UserName 'manager' -Message '设置管理员初始密码').GetNetworkCredential().Password
-try {
-    java -jar target/wuye-management.jar 8080
-} finally {
-    Remove-Item Env:DB_PASSWORD, Env:APP_BOOTSTRAP_ADMIN_PASSWORD, Env:APP_INITIALIZE_DEMO, Env:APP_COOKIE_SECURE -ErrorAction SilentlyContinue
-}
+.\mvnw.cmd clean verify
+npm --prefix ruoyi-ui ci
+npm --prefix ruoyi-ui test
+npm --prefix ruoyi-ui run build:prod
 ```
 
-打开 [本机登录页](http://127.0.0.1:8080)，使用 `manager`、刚设置的管理员密码和验证码登录。可通过 [健康检查](http://127.0.0.1:8080/api/health) 确认 `status=ok`。再次启动无需提供初始化密码。配置已就绪时可用 `run.bat` 运行。
+后端产物为 `ruoyi-admin/target/ruoyi-admin.jar`，前端产物为 `ruoyi-ui/dist/`。两个产物可独立发布。Windows 还可使用 `start.bat` 执行构建并调用 `run.bat`。请先配置运行参数。
 
-### 4. 正式部署
+### 启动前后端
 
-使用独立低权限系统用户，将运行目录设为工作目录，仅授予 `data/` 写权限。通过服务管理器或机密管理工具注入配置，在同机 HTTPS 反向代理后启动 `java -jar target/wuye-management.jar 8080`。静态页面与 `/api/` 保持同源。禁止直接向公网开放应用端口。
+1. 按 [新手指南第 5 步](docs/新手部署指南.md) 创建独立空库和专用账号。应用首次启动执行 Flyway 迁移。**不要导入若依官网的重建 SQL，也不要与其他系统共用同一数据库。**
+2. 设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`APP_BOOTSTRAP_ADMIN_PASSWORD`。在仅限回环的开发环境设置 `APP_COOKIE_SECURE=false`，需要演示数据时首次初始化设 `APP_INITIALIZE_DEMO=true`。密码不要写入 Git。配置字段见 [样例](config/application.properties.example)。
+3. 第一个终端运行 `java -jar ruoyi-admin/target/ruoyi-admin.jar`。打开 [后端健康检查](http://127.0.0.1:8081/api/health)，确认 status 为 ok。
+4. 第二个终端在项目根目录运行 `npm --prefix ruoyi-ui run dev`。访问 [前端](http://127.0.0.1:5173/)，用 manager、首次初始化密码和页面验证码登录。
+5. 首次登录后从运行环境移除初始化密码。重新启动不会重建账号。应用默认数据目录是当前工作目录下的 `data/`，可通过 `WUYE_DATA_DIR` 指定。
 
-| 环境变量 | 默认值或用途 |
+### 源码分工
+
+| 路径 | 职责 |
 | --- | --- |
-| `APP_BIND_ADDRESS` | `127.0.0.1` |
-| `APP_COOKIE_SECURE` | `true`。仅在回环地址本机 HTTP 调试时设为 `false` |
-| `APP_INITIALIZE_DEMO` | `false`。只对首次初始化生效，关闭不会清除已写入的数据 |
-| `APP_BOOTSTRAP_ADMIN_PASSWORD` | 仅新库首次初始化需要，完成登录验证后从运行环境移除 |
-| `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` | 正式库连接地址、应用专用账号及密码 |
-| `DB_POOL_MAXIMUM_SIZE` | 默认 10 |
-| `PORT` | 默认 8080，命令行端口参数优先 |
+| ruoyi-admin | Spring Boot 入口、业务接口、登录、消息投递、搜索同步与运维接口 |
+| ruoyi-framework | Spring Security、JWT、若依权限表达式、Redis、防重复提交与操作日志切面 |
+| ruoyi-system | 部门、用户、岗位、角色、菜单、日志及业务数据 MyBatis Mapper |
+| ruoyi-common | 若依实体、认证上下文、统一返回和分页组件 |
+| ruoyi-wuye | 物业业务、权限范围、账务、库存、审批及数据库版本迁移 |
+| ruoyi-ui | Vue 3、Vite、Pinia、Vue Router、Element Plus、Axios 和 ECharts |
+| deploy | 服务配置、Nginx 示例、可选的本机中间件 Compose 文件 |
 
-环境变量优先于 Java 系统属性、[配置文件](config/application.properties.example)及内置默认值。密码不得提交 Git。单库只运行一个写入实例。日常备份应同时包括数据库、`data/uploads/`、受保护的配置和对应版本的程序。升级旧系统前务必阅读 [RELEASE.md](RELEASE.md)。
-
-## 开发与测试
-
-Java 源码位于 `src/main/java/com/property/wuye/`。菜单及字段在 `web/config.js` 和 `web/schemas*.js`，主界面在 `web/vue-app.js`，运营看板在 `web/dashboard.js`。执行 `node --test src/test/web/ledger.test.cjs` 检查前后端模块一致性。MySQL 测试需独立空库，详见[测试说明](src/test/README.md)。图标使用 Element Plus Icons 与 [Font Awesome Free](web/vendor/fontawesome/LICENSE.txt)。
+本版仍采用单写入实例。请不要同时启动两个后端连接同一业务库。企业上线前按 [评审清单](docs/企业使用评审.md) 完成验证。

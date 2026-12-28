@@ -1,0 +1,33 @@
+# 在现有 nginx.conf 的 http 块中 include 本文件。替换域名、前端目录和两处证书路径。
+server {
+    listen 443 ssl;
+    server_name property.example.com;
+    ssl_certificate /etc/nginx/ssl/property.crt;
+    ssl_certificate_key /etc/nginx/ssl/property.key;
+
+    root /opt/wuye/ruoyi-ui/dist;
+    index index.html;
+    client_max_body_size 16m;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:" always;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+    }
+    location /assets/ {
+        try_files $uri =404;
+        expires 7d;
+    }
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
