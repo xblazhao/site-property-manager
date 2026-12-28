@@ -4,11 +4,11 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.cscec</groupId>
+    <groupId>com.property</groupId>
     <artifactId>wuye-management</artifactId>
-    <version>1.2.1</version>
-    <name>项目物业管理系统</name>
-    <description>工地项目后勤物业全周期管理系统</description>
+    <version>2.0.0</version>
+    <name>XXX物业管理系统</name>
+    <description>XXX物业管理系统，管理物业项目、客户服务、巡检与费用</description>
 
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
@@ -94,7 +94,7 @@
                             <shadedArtifactAttached>false</shadedArtifactAttached>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>com.cscec.wuye.App</mainClass>
+                                    <mainClass>com.property.wuye.App</mainClass>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                             </transformers>

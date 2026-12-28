@@ -13,92 +13,45 @@
   const group = (title, icon, children, extra = {}) => ({ title, icon, children, ...extra });
   const menus = [
     item('todo', '待办中心', 'tasks', 'to-do-tab'),
-    group('数据看板', 'chart-line', [
-      item('companyDashboard', '公司级看板', 'building', 'company-board'),
-      item('branchDashboard', '分公司看板', 'sitemap', 'branch-board'),
-      item('projectDashboard', '项目看板', 'project-diagram', 'project-board')
+    item('propertyDashboard', '运营看板', 'chart-line', 'dashboard'),
+    group('项目与客户', 'building', [
+      item('projects', '项目档案', 'building', 'project-list'),
+      item('rooms', '房屋与客户', 'door-open', 'rooms'),
+      item('propertyContracts', '服务合同', 'file-contract', 'wy-contract-list'),
+      item('workers', '宿舍入住', 'bed', 'gr-employee-list')
     ]),
-    group('品质管理', 'certificate', [
-      item('redBlackEntries', '红黑榜列表', 'award', 'red-black-list'),
-      item('satisfactionSurveys', '满意度调查', 'star', 'inquiry-list')
+    group('物业服务', 'headset', [
+      item('workOrders', '服务工单', 'tools', 'work-orders'),
+      item('inspections', '日常巡检', 'clipboard-check', 'inspections'),
+      item('satisfactionSurveys','满意度调查','star','inquiry-list'),
+      item('propertyFees', '收费台账', 'file-invoice-dollar', 'property-fees')
     ]),
-    item('projects', '项目管理', 'project-diagram', 'project-list'),
-    group('资源管理', 'cubes', [
-      item('suppliers', '后勤供应商信息库', 'chart-bar', 'project-company-statistics'),
-      item('cloudSuppliers', '云筑网供应商资源库', 'boxes', 'company-list'),
-      item('materialSuppliers', '运营物资供应资源库', 'warehouse', 'logistics-company-list'),
-      item('supplierMatches', '项目供应商适配表', 'truck', 'project-logistics-company-list')
+    group('采购与库存', 'boxes', [
+      item('materialSuppliers', '供应商', 'truck', 'logistics-company-list'),
+      item('purchases', '采购收货', 'dolly', 'purchase-receive-list'),
+      item('inventory', '实时库存', 'warehouse', 'inventory'),
+      item('stockMovements', '领用与退库', 'people-carry', 'stock-movements'),
+      item('stocktakes', '物资盘点', 'clipboard-list', 'stock-list')
     ]),
-    group('策划管理', 'lightbulb', [
-      item('tenders', '物业运营招标测算', 'calculator', 'bidding-calculation-list'),
-      item('plans', '专项方案策划', 'file-signature', 'special-programme-list')
+    group('食堂与小卖部', 'store', [
+      item('cashierRecords', '销售收银', 'cash-register', 'cashier-list'),
+      item('salesSummary', '销售汇总', 'chart-pie', 'sales-summary'),
+      item('revenueNew', '经营月报', 'calculator', 'new-data-calculate-list'),
+      item('revenueOld', '历史营收', 'history', 'old-data-calculate-list')
     ]),
-    group('人员管理', 'users', [
-      item('employees', '工勤人员信息', 'user-circle', 'gq-employee-list'),
-      item('workers', '工人信息', 'user-circle', 'gr-employee-list'),
-      group('考勤管理', 'calendar-check', [
-        item('attendance', '工勤人员考勤', 'calendar-check', 'attendance-list'),
-        item('attendanceCorrections', '考勤补卡管理', 'calendar-plus', 'attendance-repair-list'),
-        item('leaves', '请假管理', 'calendar-times', 'employee-leave-list'),
-        item('projectLocations', '项目打卡坐标', 'map-marker-alt', 'attendance-location-list'),
-        item('attendanceStats', '考勤统计', 'chart-bar', 'attendance-statistics-list')
-      ], { nested: true }),
-      group('绩效考核', 'user-tie', [
-        item('pointsAssessments', '管理人员考核', 'chart-line', 'performance-assessment-manage-list'),
-        item('staffAssessments', '工勤人员考核', 'user-clock', 'staff-assessments-list')
-      ], { nested: true })
+    group('财务付款', 'wallet', [
+      item('accounts', '资金账户', 'wallet', 'joint-account-list'),
+      item('materialPayments', '物资付款', 'money-check-alt', 'purchase-payment-list'),
+      item('salaryPayments', '工资付款', 'dollar-sign', 'salary-payment-list'),
+      item('utilityPayments', '水电费付款', 'water', 'utility-payment-list'),
+      item('wastePayments', '垃圾清运费付款', 'dumpster', 'garbage-payment-list'),
+      item('miscPayments', '其他付款', 'ellipsis-h', 'miscellaneous-payment-list')
     ]),
-    group('物业运营', 'building', [
-      group('运营汇总', 'chart-line', [
-        item('purchaseSummary', '物资采购汇总表', 'chart-pie', 'purchase-material-static-list'),
-        item('receiptSummary', '收货统计汇总', 'box-open', 'receive-category-static-list'),
-        item('paymentSummary', '付款统计汇总', 'credit-card', 'payment-static-list')
-      ], { nested: true }),
-      group('共管账户', 'wallet', [
-        item('accounts', '共管账户基本信息', 'info-circle', 'joint-account-list')
-      ], { nested: true }),
-      group('采购管理', 'shopping-cart', [
-        item('purchases', '采购收货', 'dolly', 'purchase-receive-list'),
-        item('stocktakes', '物资盘点', 'clipboard-list', 'stock-list')
-      ], { nested: true }),
-      group('资金管理', 'money-bill-wave', [
-        item('materialPayments', '物资付款', 'money-check-alt', 'purchase-payment-list'),
-        item('salaryPayments', '工资付款', 'dollar-sign', 'salary-payment-list'),
-        item('utilityPayments', '水电费付款', 'water', 'utility-payment-list'),
-        item('wastePayments', '垃圾清运费付款', 'dumpster', 'garbage-payment-list'),
-        item('miscPayments', '杂项费付款', 'ellipsis-h', 'miscellaneous-payment-list'),
-        item('bonusRequests', '奖金提单申请', 'gift', 'bonus-application-list'),
-        item('cashierPayments', '收银系统付款', 'cash-register', 'cash-system-payment-list')
-      ], { nested: true }),
-      group('营收管理', 'chart-line', [
-        item('revenueNew', '营收数据明细(新模式)', 'calculator', 'new-data-calculate-list'),
-        item('revenueOld', '营收数据明细(老模式)', 'calculator', 'old-data-calculate-list'),
-        item('canteenSummary', '食堂收费汇总', 'utensils', 'dining-summary-list'),
-        item('supermarketSummary', '超市收费汇总', 'store', 'supermarket-summary-list'),
-        item('cashierRecords', '收银数据', 'store', 'cashier-list')
-      ], { nested: true }),
-      item('propertyAssessments', '物业单位考核', 'money-bill-wave', 'property-unit-assessment-list'),
-      item('profitDistributions', '完工项目利润分配', 'hand-holding-usd', 'operation-profit-distribution-list')
-    ]),
-    group('分包管理', 'users-cog', [
-      item('subcontractSummary', '分包费用汇总', 'chart-pie', 'subcontract-total-list'),
-      item('subcontractFees', '分包费用收取明细', 'file-invoice-dollar', 'subcontract-fee-collection-list')
-    ]),
-    group('CI管理', 'id-badge', [
-      item('ciSummary', 'CI创效汇总', 'chart-line', 'ci-create-total-list'),
-      item('ciSavings', 'CI管理创效', 'coins', 'ci-create-profit-list'),
-      item('ciAssessments', 'CI单位考核', 'user-check', 'ci-examine-list')
-    ]),
-    group('安保管理', 'shield-alt', [
-      item('securitySummary', '安保创效汇总', 'chart-line', 'security-total-list'),
-      item('securityCosts', '安保管理创效', 'dollar-sign', 'security-cost-reduction-list'),
-      item('securityAssessments', '安保单位考核', 'users-cog', 'guard-examine-list')
-    ]),
-    group('合同管理', 'file-contract', [
-      item('propertyContracts', '物业合同管理', 'file-contract', 'wy-contract-list'),
-      item('ciContracts', 'CI合同管理', 'file-signature', 'ci-contract-list'),
-      item('securityContracts', '安保合同管理', 'file-alt', 'ab-contract-list'),
-      item('responsibilities', '责任状列表', 'clipboard-check', 'responsibility-list')
+    group('员工管理', 'users', [
+      item('employees', '员工档案', 'user-circle', 'gq-employee-list'),
+      item('attendance', '员工考勤', 'calendar-check', 'attendance-list'),
+      item('attendanceCorrections', '考勤补卡', 'calendar-plus', 'attendance-repair-list'),
+      item('leaves', '请假管理', 'calendar-times', 'employee-leave-list')
     ]),
     item('library', '资料库', 'folder-open', 'document-list'),
     group('系统管理', 'tools', [
@@ -108,25 +61,15 @@
         item('roles', '角色管理', 'user-tag', 'role-list'),
         item('positions', '岗位管理', 'lock', 'post-list')
       ], { nested: true }),
-      group('权限管理', 'user-shield', [
-        item('permissionLibrary', '权限库', 'key', 'permission-library-list'),
-        item('permissionSettings', '权限设置', 'user-lock', 'permission-list')
-      ], { nested: true }),
+      item('permissionSettings', '权限设置', 'user-lock', 'permission-list'),
       group('流程管理', 'stream', [
         item('workflowFlow', '流程图', 'project-diagram', 'workflow-list'),
         item('workflowNodes', '流程节点', 'sitemap', 'workflow-node-list'),
         item('approvalRecords', '流程审批记录', 'clipboard-check', 'workflow-record-list')
       ], { nested: true }),
-      item('dictionaries', '数据字典', 'book', 'dictionary-list'),
-      item('logs', '日志管理', 'history', 'log-list'),
-      item('ciStrategies', 'CI策略项配置', 'sliders-h', 'ci-item-config-list'),
-      item('securityTargets', '安保成本目标配置', 'bullseye', 'security-cost-config-list'),
-      item('assessmentTemplates', '工勤考核模板', 'clipboard-check', 'staff-assessment-template-list'),
-      item('materialPrices', '物资价格库', 'tag', 'material-price-list')
+      item('logs', '操作日志', 'history', 'log-list')
     ], { admin: true })
   ];
-  // 既有库的独立台账，仍通过“其它”菜单和原权限访问。
-  const legacy = ['qualityChecks', 'qualityProjects', 'redBlackList', 'unitAssessments', 'operationSummary'];
   const fieldHelpers = { f, project, month, date, money, remark };
-  window.WuyeConfig = { menus, legacy, schemas, define, ...fieldHelpers };
+  window.WuyeConfig = { menus, schemas, define, ...fieldHelpers };
 })();

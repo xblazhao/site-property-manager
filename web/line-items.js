@@ -3,7 +3,6 @@
   const definitions = {
     purchases: { category:'物资分类', materialName:'物资名称', spec:'规格型号', unit:'单位', quantity:'采购数量', price:'采购单价(元)', actualQuantity:'收货数量', actualPrice:'收货价格(元)' },
     salaryPayments: { employeeId:'姓名', attendanceDays:'考勤天数', grossSalary:'应发工资', actualSalary:'实发工资', remark:'备注' },
-    staffAssessments: { inspector:'项目检查人', employeeId:'物业人员', position:'岗位', score:'分数' }
   };
   C.lineItems = (key, form, staff) => {
     const labels = definitions[key];

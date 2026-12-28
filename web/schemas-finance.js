@@ -1,41 +1,31 @@
 (() => {
-  const C = window.WuyeConfig, { f, project, month, date, money, remark } = C, D = C.define;
-  const { select, auto, text, area, file, categories, paymentModules } = C.runtime;
-  const paymentBase = () => [auto('billNo', '付款申请单号'), f('accountId', '共管账户', 'account', { required: true }), month(), money('amount', '付款金额', true), f('paymentDate', '申请付款日期', 'date', { required: true }), area('reason', '付款事由', true), file('file', '付款附件', true), remark];
-  D('materialPayments', '物资付款', [f('purchaseIds', '结算收货单', 'purchaseMulti', { required: true, list: false }), auto('orderNo', '采购订单号'), auto('receiptNo', '收货单号'), auto('supplierId', '供应商'), f('receiptStart', '收货开始日期', 'date'), f('receiptEnd', '收货结束日期', 'date'), auto('receiptTotal', '收货总价', true), auto('paymentCap', '当月支付上限', true), ...paymentBase()], {
-    workflow: true, importable: true, flowChange: true, linkColumn: 'billNo', viewOnlyAction: true,
-    columns: ['billNo', 'branch', 'projectId', 'supplierId', 'receiptRange', 'receiptTotal', 'amount', 'paymentStatus'],
-    sum: ['receiptTotal', 'amount'],
-    filters: [text('billNo', '付款单编号'), f('branch', '分公司', 'branch'), f('projectId', '项目', 'project'), f('supplierId', '供应商', 'supplier'),
-      f('paymentStatus', '付款状态', 'paymentStatus', { any: '不限' }), f('receiptStart', '收货开始时间', 'dateRange'), f('receiptEnd', '收货结束时间', 'dateRange')],
-    help: '在采购收货中选择同一供应商的已收货单据点击“结算”生成付款单；付款额不得超过收货单未付余额及当月营收对应支付上限。审批链：项目书记→项目经理→分公司后勤负责人→公司物业专班。'
-  });
-  D('salaryPayments', '工资付款', [f('employeeId', '工勤人员', 'employee', { required: true }), ...paymentBase()], { workflow: true, help: '工资付款关联工勤人员及月份，按合同人工成本上限审核。' });
-  D('utilityPayments', '水电费付款', [text('payee', '收款单位', true), f('usageAmount', '水电用量', 'number'), ...paymentBase()], { workflow: true });
-  D('wastePayments', '垃圾清运费付款', [text('payee', '服务单位', true), text('serviceRecord', '清运记录编号'), ...paymentBase()], { workflow: true });
-  D('miscPayments', '杂项费付款', [text('payee', '收款单位/个人', true), select('expenseType', '费用类型', ['零星采购', '维修维护', '排污清掏', '其他'], true), ...paymentBase()], { workflow: true });
-  D('cashierPayments', '收银系统付款', [text('payee', '收款单位', true), text('settlementNo', '结算单号'), ...paymentBase()], { workflow: true });
-  D('bonusRequests', '奖金提单申请', [f('employeeId', '奖励人员', 'employee', { required: true }), f('period', '考核周期', 'text', { required: true }), f('score', '考核得分', 'number', { required: true, min: 0, max: 100 }), money('amount', '申请奖金', true), area('reason', '奖励依据', true), file('file', '审批及考核附件', true)], { workflow: true, help: '优秀人员奖励经项目部、分公司审核后报公司专班备案，批准后计入物业运营成本。' });
+  const C = window.WuyeConfig, { f, project, month, money, remark } = C, D = C.define;
+  const { select, auto, text, area, file } = C.runtime;
+  const payment = () => [auto('billNo', '申请单号'), f('accountId', '资金账户', 'account', {required:true}), month(),
+    money('amount','付款金额',true), f('paymentDate','申请日期','date',{required:true}),area('reason','付款事由',true),file(),remark];
+  const process = {workflow:true, linkColumn:'billNo', sum:['amount']};
+  D('materialPayments','物资付款',[f('supplierId','供应商','supplier'),f('receiptStart','采购开始日期','date'),
+    f('receiptEnd','采购结束日期','date'),f('purchaseIds','收货单','purchaseMulti',{required:true,list:false}),
+    auto('receiptTotal','收货总价',true),auto('paymentCap','月付款上限',true),...payment()],process);
+  D('salaryPayments','工资付款',[...payment(),money('paymentCap','工资预算'),
+    f('items','工资明细','salaryLines',{required:true,full:true,list:false})],process);
+  for (const [key,title] of Object.entries({utilityPayments:'水电费付款',wastePayments:'垃圾清运费付款',miscPayments:'其他付款'})) {
+    D(key,title,[text('payee','收款单位',true),...payment()],process);
+  }
 
-  D('cashierRecords', '收银数据', [date('收银日期'), select('businessType', '业务板块', categories, true), money('income', '收银金额', true), f('transactions', '交易笔数', 'number', { required: true, min: 0 }), auto('averageSpend', '客单价', true), select('source', '数据来源', ['收银系统', '手工填报', '批量导入']), select('status', '数据状态', ['已同步', '已确认', '待核对']), remark], { importable: true });
-  D('propertyAssessments', '物业单位考核', [f('period', '考核月份', 'month', { required: true }), text('unitName', '物业单位', true), f('scoreDate', '评分日期', 'date', { required: true }), f('score', '考核得分', 'number', { required: true, min: 0, max: 100 }), select('grade', '考核等级', ['优秀', '良好', '合格', '不合格']), f('satisfaction', '满意度(%)', 'number', { min: 0, max: 100 }), area('issues', '问题及整改要求'), file('file', '考核附件', true)], { workflow: true, help: '每月开展履约考核，评分日期必须在考核周期内，结果联动单位绩效及利润分配。' });
-  D('profitDistributions', '完工项目利润分配', [month(), money('income', '全周期/结算收入', true), money('cost', '全周期/结算成本', true), money('profit', '可分配利润', true), f('companyRatio', '我方分配比例(%)', 'number', { required: true, min: 0, max: 100 }), auto('distributionAmount', '我方分配金额', true), f('completedAt', '经营结束日期', 'date'), file('file', '利润分配核算资料', true), remark], { workflow: true, help: '项目结束后完成全周期收入、成本及利润盘点，我方分配金额自动按合同比例计算。' });
-
-  D('ciAssessments', 'CI单位考核', [f('period', '考核季度', 'text', { required: true, placeholder: '如 2026-Q4' }), text('unitName', 'CI单位', true), f('scoreDate', '评分日期', 'date', { required: true }), f('score', '考核得分', 'number', { required: true, min: 0, max: 100 }), select('grade', '考核等级', ['优秀', '良好', '合格', '不合格']), area('issues', '问题及整改要求'), file('file', '考核附件', true)], { workflow: true, help: 'CI 单位按季度考核，系统校验评分时间所属季度，禁止突击补录。' });
-  D('securityAssessments', '安保单位考核', [f('period', '考核月份', 'month', { required: true }), text('unitName', '安保单位', true), f('scoreDate', '评分日期', 'date', { required: true }), f('score', '考核得分', 'number', { required: true, min: 0, max: 100 }), select('grade', '考核等级', ['优秀', '良好', '合格', '不合格']), area('issues', '问题及整改要求'), file('file', '考核附件', true)], { workflow: true });
-
-  D('responsibilities', '责任状列表', [text('name', '责任状名称', true), f('year', '责任年度', 'number', { required: true, min: 2020, max: 2100 }), money('targetIncome', '目标收入', true), money('targetCost', '目标成本', true), money('targetProfit', '目标创效', true), f('signedAt', '签订日期', 'date', { required: true }), select('status', '签订状态', ['待签订', '已签订']), file('file', '责任状扫描件'), remark], { help: '责任状依据专项方案经济数据签订；“已签订”后服务端锁定全部数据，过程中不得修改。' });
-  D('qualityChecks', '品质检查考核', [f('period', '检查月份', 'month', { required: true }), select('area', '检查区域', ['管理人员生活区', '工人生活区'], true), f('inspectionScore', '品质提升得分', 'number', { required: true, min: 0, max: 100 }), f('surveyScore', '问卷调查得分', 'number', { required: true, min: 0, max: 100 }), auto('totalScore', '总评分'), area('issueDescription', '问题描述'), text('responsibleDepartment', '责任部门'), f('rectificationDeadline', '整改期限', 'date'), area('reviewResult', '复查结果'), file('file', '检查得分扫描件', true), file('photos', '亮点/问题照片')], { workflow: true, help: '总评分=品质提升得分×70%+问卷得分×30%。未上传检查得分扫描件不能提交；红黑榜按项目自动排名。' });
-  D('library', '资料库', [project(false), text('title', '资料标题', true), select('category', '资料分类', ['制度文件', '会议资料', '汇报报告', '工作列项', '培训资料'], true), text('version', '版本号'), f('publishDate', '发布日期', 'date'), text('keywords', '检索关键词'), select('visibility', '可见范围', ['全员可见', '所属项目', '审批后授权'], true), area('content', '内容摘要'), file(), remark], { noProject: true, help: '支持关键词、分类和月份组合检索；附件上传后可下载，制度文件默认全司共享。' });
-
-  D('operationSummary', '项目运营汇总', [money('income', '运营总收入'), money('amount', '运营总成本'), money('arrears', '分包欠缴'), money('balance', '共管账户余额')], { summary: { sources: ['revenueNew', 'revenueOld', ...paymentModules, 'subcontractFees', 'accounts'], group: ['projectId'] } });
-  D('purchaseSummary', '物资采购汇总表', [select('category', '采购分类', categories), auto('quantity', '采购数量'), money('amount', '采购金额'), money('actualAmount', '收货金额'), money('paidAmount', '累计付款')], { summary: { sources: ['purchases'], group: ['projectId', 'category'] } });
-  D('receiptSummary', '收货统计汇总', [select('category', '采购分类', categories), auto('actualQuantity', '实收数量'), money('actualAmount', '实收金额')], { summary: { sources: ['purchases'], group: ['projectId', 'category'], onlyReceived: true } });
-  D('paymentSummary', '付款统计汇总', [f('month', '月份', 'month'), money('amount', '审批付款金额')], { summary: { sources: paymentModules, group: ['projectId', 'month'], approvedOnly: true } });
-  D('canteenSummary', '食堂收费汇总', [f('month', '月份', 'month'), money('income', '食堂营业收入'), auto('diners', '消费人次'), auto('averageSpend', '平均人均消费')], { summary: { sources: ['revenueNew', 'revenueOld'], group: ['projectId', 'month'], contains: { businessType: '食堂' }, avg: ['averageSpend'] } });
-  D('supermarketSummary', '超市收费汇总', [f('month', '月份', 'month'), money('income', '超市营业收入'), auto('diners', '消费人次'), auto('averageSpend', '平均客单价')], { summary: { sources: ['revenueNew', 'revenueOld'], group: ['projectId', 'month'], contains: { businessType: '超市' }, avg: ['averageSpend'] } });
-  D('subcontractSummary', '分包费用汇总', [f('month', '月份', 'month'), text('subcontractor', '分包单位'), money('payableAmount', '应收总额'), money('receivedAmount', '实收总额'), money('arrears', '欠缴总额')], { summary: { sources: ['subcontractFees'], group: ['projectId', 'month', 'subcontractor'] } });
-  D('ciSummary', 'CI创效汇总', [f('month', '月份', 'month'), money('targetSaving', '目标降本'), money('actualSaving', '累计实际降本'), auto('count', '创效记录数')], { summary: { sources: ['ciSavings'], group: ['projectId', 'month'], count: true } });
-  D('securitySummary', '安保创效汇总', [f('month', '月份', 'month'), money('actualAmount', '发生额'), money('cumulativeSettlement', '累计结算'), money('cumulativePayment', '累计付款'), money('layoutSaving', '实际布设降本'), money('managerSaving', '经理兼任降本'), money('otherSaving', '其他降本')], { summary: { sources: ['securityCosts'], group: ['projectId', 'month'] } });
-  D('redBlackList', '后勤品质红黑榜', [f('period', '检查月份', 'month'), auto('totalScore', '综合得分'), auto('rank', '自动排名')], { summary: { sources: ['qualityChecks'], group: ['projectId', 'period'], avg: ['totalScore'], approvedOnly: true, ranking: true }, help: '按项目月度综合得分自动排名：前 20% 为红榜，后 20% 且低于 80 分为黑榜。' });
+  D('revenueNew','经营月报',[month(), money('canteenIncome','食堂收入'), money('marketIncome','小卖部收入'),money('cashIncome','其他收入'),
+    money('canteenExpense','食堂支出'), money('marketExpense','小卖部支出'),money('laborCost','人工成本'),money('utilityCost','水电成本'),
+    money('wasteCost','清运费'),money('miscCost','其他成本'),money('cashierCost','收银成本'),money('drainageCost','排污费用'),
+    money('canteenOpening','食堂期初库存'),money('marketOpening','小卖部期初库存'),money('canteenStock','食堂期末库存'),money('marketStock','小卖部期末库存'),
+    auto('income','总收入',true),auto('expense','总支出',true),auto('profit','经营利润',true),file(),remark],
+    {workflow:true,columns:['projectId','month','canteenIncome','marketIncome','income','expense','profit','status'],
+      formNote:'按销售汇总和成本单据核对后录入。经营利润为收入减支出，再加期末库存与期初库存的差额。'});
+  D('revenueOld','历史营收',[month(),text('businessType','业务类型'),money('income','收入'),money('expense','支出'),
+    money('profit','利润'),money('managementSaving','管理节约'),text('status','状态'),remark],{readonly:true});
+  D('propertyContracts','服务合同',[text('contractName','合同名称',true),text('contractNo','合同编号'),text('supplierName','签约单位',true),
+    f('startDate','开始日期','date',{required:true}),f('endDate','结束日期','date',{required:true}),money('contractAmount','合同金额',true),
+    select('status','合同状态',['待签订','履行中','已到期','已终止'],true),file(),remark],{linkColumn:'contractName'});
+  D('library','资料库',[project(false),text('title','标题',true),text('category','分类',true),f('publishDate','发布日期','date'),
+    f('allowedRoles','限定角色','roleList',{full:true,list:false}),area('content','内容摘要'),file(),remark],
+    {noProject:true,linkColumn:'title',formNote:'在有资料库权限的人员中进一步限定角色。管理员留空所属项目时，该资料可跨项目共享。'});
 })();

@@ -1,14 +1,12 @@
 {
   "name": "wuye-web",
   "private": true,
-  "version": "1.2.1",
-  "description": "项目物业管理系统前端依赖",
+  "version": "2.0.0",
+  "description": "XXX物业管理系统前端依赖",
   "dependencies": {
     "@element-plus/icons-vue": "2.3.1",
     "axios": "1.7.9",
-    "echarts": "5.6.0",
     "element-plus": "2.9.1",
-    "vue": "3.5.13",
-    "vue-router": "4.5.0"
+    "vue": "3.5.13"
   }
 }

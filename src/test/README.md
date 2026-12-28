@@ -1,29 +1,25 @@
-# 后端回归测试
+# 回归测试
 
-常规测试在项目根目录执行 `.\mvnw.cmd verify`。构建目标为 Java 17。日常构建不连接 MySQL。
+在源码根目录用 JDK 17+ 执行 `.\mvnw.cmd clean verify`，Linux 或 macOS 使用 `sh ./mvnw clean verify`。常规构建仅运行单元测试。前端测试需要 Node.js 18+，执行 `node --test src/test/web/ledger.test.cjs`。
 
 ## MySQL 集成测试
 
-两组集成测试共用数据库连接参数 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`。每次运行使用单独的空库，数据库名称以 `wuye_test_` 开头，连接地址使用 `127.0.0.1` 并显式填写端口。例如 `jdbc:mysql://127.0.0.1:3306/wuye_test_01?serverTimezone=Asia/Shanghai`。测试账号需要该空库的建表、改表和数据读写权限。测试会拒绝包含已有表的数据库，执行完毕后由调用方清理临时库。
-
-| 测试类 | 额外环境变量 | 检查范围 |
-| --- | --- | --- |
-| `BusinessServiceMySqlIT` | `APP_INITIALIZE_DEMO=true` | 全部台账读取、项目与岗位授权、审批驳回重提、流程版本、采购收货与付款、凭证、红黑榜、营收审批与月报 |
-| `ProductionInitializationMySqlIT` | `APP_INITIALIZE_DEMO=false`，并设置至少 12 位的临时 `APP_BOOTSTRAP_ADMIN_PASSWORD` | 空库建公司、分公司、项目、人员和共管账户，工资审批及扣款、凭证、发布新流程版本、服务重启后核对旧审批 |
-
-在 PowerShell 中为每组配置对应环境变量、选择新的空库后，分别执行以下命令。
+只使用本机隔离的 MySQL 8 空库。两组测试各使用一个新库，测试类会检查 `127.0.0.1`、显式端口、以 `wuye_test_` 开头的库名以及空表条件。准备两个独立空库并授予测试账号迁移、读写权限。请在新终端设置 `DB_USERNAME`、`DB_PASSWORD` 和临时的 `APP_BOOTSTRAP_ADMIN_PASSWORD`，后者须为 15 至 128 位。请勿指向业务库。
 
 ```powershell
+$env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/wuye_test_demo?serverTimezone=Asia/Shanghai'
+$env:APP_INITIALIZE_DEMO = 'true'
 .\mvnw.cmd "-Dtest=BusinessServiceMySqlIT" test
+
+$env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/wuye_test_prod?serverTimezone=Asia/Shanghai'
+$env:APP_INITIALIZE_DEMO = 'false'
 .\mvnw.cmd "-Dtest=ProductionInitializationMySqlIT" test
 ```
 
-未设置初始化密码或密码过短时，第二组只验证系统拒绝初始化并且未写入初始化完成标记。
+- 演示库覆盖公司至项目逐级开户、跨组织限制、兼岗保护、管理岗位撤销、项目隔离、岗位权限、资料授权、会话失效、工单巡检、收费、宿舍、进销存、营收审批、付款限额、驳回重提和流程版本。
+- 正式初始化库覆盖组织、项目、工资审批、凭证、流程版本与重启。没有提供有效管理员密码时，测试只检查拒绝初始化路径。
+- 运行后由测试人员清理本次创建的临时库和环境变量。重复执行应重新创建空库。
 
-## 已验证环境
+## 界面复核
 
-Windows、JDK 25、MySQL 8.0.34、Maven Wrapper 3.9.9。常规测试、演示模式集成测试和正式初始化集成测试均通过。另用已有临时演示库验证了 Flyway 从 V5 到 V6 的升级，旧业务记录数量保持不变。
-
-## 前端逻辑
-
-在项目根目录使用 Node.js 18 或更高版本执行 `node --test src/test/web/ledger.test.cjs`。覆盖菜单、筛选、考勤去重、供应商项目范围、按类别归集已审批付款和手工评分表单。
+用本机演示配置启动。打开登录页并核对系统名称。管理员登录后检查运营看板，使用 Ctrl K 搜索收费台账，登记部分收款。查看待跟进工单并派单。新建小卖部库存后销售部分商品，在实时库存和销售汇总核对数量和金额。切换至手机宽度，验证侧栏折叠、收费记录、对话框和退出登录。

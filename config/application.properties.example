@@ -1,6 +1,9 @@
 # 复制为 config/application.properties 后按本机 MySQL 修改。
-db.url=jdbc:mysql://localhost:3306/wuye?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
-db.username=root
+db.url=jdbc:mysql://localhost:3306/wuye?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+db.username=wuye_app
+app.bindAddress=127.0.0.1
+# 正式环境由 HTTPS 代理转发。只有本机 HTTP 调试时才设为 false。
+app.cookieSecure=true
 db.password=请填写本机MySQL密码
 db.pool.maximumSize=10
 db.pool.minimumIdle=2
@@ -8,4 +11,4 @@ db.pool.connectionTimeout=10000
 
 # 仅在单独的演示数据库中启用。
 app.initializeDemo=false
-# 首次初始化正式数据库时，通过 APP_BOOTSTRAP_ADMIN_PASSWORD 环境变量传入管理员密码。
+# 首次初始化任意新数据库时，通过 APP_BOOTSTRAP_ADMIN_PASSWORD 环境变量传入管理员密码。
