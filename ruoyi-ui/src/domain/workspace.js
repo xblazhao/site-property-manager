@@ -1,4 +1,5 @@
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { lineCents } from './purchaseEntry'
 import store from '@/store'
 import useWorkspaceStore from '@/store/modules/workspace'
 import usePermissionStore from '@/store/modules/permission'
@@ -120,7 +121,25 @@ export const openDocument = (kind, module, row, options = {}) => {
   }
   state.active = key;
 };
-export const closeTab = key => {
+// Only the in-memory editor is retained when switching tabs. Never persist form contents.
+export const confirmDiscard = async (tabs = state.tabs) => {
+  if (tabs.some(tab => tab.saving)) {
+    ElMessage.info('正在保存，请稍候')
+    return false
+  }
+  const dirty = tabs.filter(tab => tab.dirty)
+  if (!dirty.length) return true
+  const title = dirty.length === 1 ? '「' + dirty[0].title + '」' : dirty.length + ' 张单据'
+  try {
+    await ElMessageBox.confirm(title + '还有未保存的内容。放弃后无法恢复。', '放弃未保存的修改？', {
+      confirmButtonText:'放弃修改', cancelButtonText:'继续填写', autofocus:false
+    })
+    return true
+  } catch { return false }
+}
+export const closeTab = async key => {
+  const tab = state.tabs.find(t => t.key === key)
+  if (!tab || (tab.dirty || tab.saving) && !await confirmDiscard([tab])) return
   if (key === 'todo' && state.tabs.length === 1) return;
   const index = state.tabs.findIndex(tab => tab.key === key);
   const returnTo = state.tabs[index]?.returnTo;
@@ -130,7 +149,8 @@ export const closeTab = key => {
     state.active = state.tabs.find(tab => tab.key === returnTo)?.key || state.tabs[Math.max(0, index - 1)]?.key || 'todo';
   }
 };
-export const closeOtherTabs = () => {
+export const closeOtherTabs = async () => {
+  if (!await confirmDiscard(state.tabs.filter(tab => tab.key !== state.active))) return
   state.tabs = state.tabs.filter(tab => tab.key === state.active);
 };
 export const showLogin = () => {
@@ -176,7 +196,9 @@ export const refreshCaptcha = async () => {
 export const legacyItems = row => Array.isArray(row?.items) && row.items.length ? row.items
   : row?.materialName ? [{ category: row.category || '其他', materialName: row.materialName, spec: '', unit: row.unit, quantity: row.quantity, price: row.price,
     actualQuantity: row.receiptStatus === '已收货' ? row.actualQuantity : row.quantity, actualPrice: row.receiptStatus === '已收货' ? row.actualPrice : row.price }] : [];
-export const lineTotal = line => Math.round(num(line.actualQuantity ?? line.quantity) * num(line.actualPrice ?? line.price) * 100) / 100;
+export const lineTotal = line => line.actualAmount ?? (lineCents({
+  quantity:line.actualQuantity ?? line.quantity, price:line.actualPrice ?? line.price
+}) / 100)
 export const fileUrl = (module, id, kind) => `/api/file?module=${encodeURIComponent(module)}&id=${encodeURIComponent(id)}&kind=${kind}`;
 export const downloadAttachment = async (module, id, kind, name, orderId) => {
   try {

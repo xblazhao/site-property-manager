@@ -2,7 +2,7 @@
 import { ref, reactive, computed, watch, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { C } from '@/domain'
-import { state, api, num, serverDate, isAdmin, canView, menuTitles, projectName, relationName, menuRoutes, systemName, findMenu, visibleMenus, openPage, openDocument, closeTab, closeOtherTabs, showLogin, refreshBootstrap, refreshCaptcha } from '@/domain/workspace'
+import { state, api, num, serverDate, isAdmin, canView, confirmDiscard, menuTitles, projectName, relationName, menuRoutes, systemName, findMenu, visibleMenus, openPage, openDocument, closeTab, closeOtherTabs, showLogin, refreshBootstrap, refreshCaptcha } from '@/domain/workspace'
 import router from '@/router'
 import useUserStore from '@/store/modules/user'
 
@@ -58,7 +58,7 @@ export default {
       } catch (error) { ElMessage.error(error.message); }
     };
     const openPasswordDialog = () => { clearPassword(); state.passwordDialog = true; };
-    const logout = async () => { try { await account.logOut(); } catch {} showLogin(); };
+    const logout = async () => { if (!await confirmDiscard()) return; try { await account.logOut(); } catch {} showLogin(); };
     const forgot = () => ElMessageBox.alert('请联系系统管理员核实身份后重置密码。系统不会通过短信或邮件发送您的现有密码。', '找回密码', { confirmButtonText: '我知道了' });
     onMounted(async () => {
       sessionStorage.removeItem('wuye_token');
@@ -96,7 +96,19 @@ export default {
       searchOpen.value = false;
     };
     const openSearch = () => { pageSearch.value = ''; searchOpen.value = true; };
+    const focused = ref(false)
+    watch(() => state.user?.id, () => { focused.value = false })
+    const warnOnLeave = event => {
+      if (!state.tabs.some(tab => tab.dirty || tab.saving)) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warnOnLeave)
+    onBeforeUnmount(() => window.removeEventListener('beforeunload', warnOnLeave))
     const shortcut = event => {
+      if (event.key === 'Escape' && !searchOpen.value && !event.defaultPrevented &&
+          !event.target.closest?.('input, textarea, select, [role=dialog]') &&
+          !document.querySelector('.el-overlay:not([style*="display: none"])')) focused.value = false
       if (event.key === 'Escape' && window.innerWidth <= 720) state.collapsed = true;
       if (state.user && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -110,7 +122,8 @@ export default {
       if (!failure && state.user && to.meta.module && state.active !== to.meta.module) openPage(to.meta.module)
     })
     onBeforeUnmount(stopRouting)
-    const closeAllTabs = () => {
+    const closeAllTabs = async () => {
+      if (!await confirmDiscard()) return
       const home = canView('propertyDashboard') ? 'propertyDashboard' : 'todo';
       state.tabs = [{key:home,title:menuTitles[home]}];
       state.active = home;
@@ -130,8 +143,14 @@ export default {
       messagePanel.value?.hide()
       const { module, recordId } = item
       try {
-        const snapshot = C.schemas[module]?.workflow ? null :
-          await api('/api/search/detail?' + new URLSearchParams({module, id:recordId}))
+        if (!recordId || !C.schemas[module] || !canView(module)) throw new Error('该记录已不可用')
+        let snapshot = null
+        if (!C.schemas[module].workflow) {
+          const params = new URLSearchParams({ module, eq_id:recordId, page:1, size:1 })
+          const {records} = await api('/api/records?' + params)
+          snapshot = records.find(row => row.id === recordId)
+          if (!snapshot) throw new Error('该记录已删除或不在当前权限范围内')
+        }
         openDocument('view', module, {id:recordId}, {recordId, snapshot})
       } catch(error) { ElMessage.error(error.message) }
     }
@@ -162,7 +181,7 @@ export default {
     onBeforeUnmount(() => window.removeEventListener('wuye:expired', showLogin));
     const scrollTabs = step => { if (tabsRef.value) tabsRef.value.scrollBy({ left: step, behavior: 'smooth' }); };
     return {
-      state, login, passwordVisible, systemName, closeAllTabs, submitLogin, reloadCaptcha, filteredMenus, currentTab, editorTabs, pageMeta, pageContent,
+      state, focused, canView, login, passwordVisible, systemName, closeAllTabs, submitLogin, reloadCaptcha, filteredMenus, currentTab, editorTabs, pageMeta, pageContent,
       dashboardScopes, passwordForm, changePassword, openPasswordDialog, logout, forgot,
       openPage, closeTab, closeOtherTabs, messagePanel, viewNotice, notices, projectName, menuTitles, openDocument, messages, visibleMessages, messageBox, loadMessages, viewMessage, readIds, serverDate, isAdmin, relationName, num,
       accountDialog, accountInfo, tabsRef, scrollTabs, searchOpen, pageSearch, searchInput, results, openSearch, goToResult
@@ -194,10 +213,10 @@ export default {
         <button type="button" class="forgot" @click="forgot">忘记密码？</button>
       </form>
     </div>
-    <p class="login-version">Version 3.0.0</p>
+    <p class="login-version">Version 3.1.0</p>
   </section>
 
-  <div v-else class="app-shell">
+  <div v-else class="app-shell" :class="{'focus-mode':focused && !dashboardScopes[state.active]}">
     <header class="app-header">
       <div class="header-left">
         <button class="icon-button" type="button" aria-label="展开或收起导航" :aria-expanded="!state.collapsed" @click="state.collapsed = !state.collapsed"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16M5 8h1m-1 4h1"/></svg></button>
@@ -253,7 +272,7 @@ export default {
           <button class="tab-arrow" type="button" aria-label="左移" @click="scrollTabs(-240)"><i class="fas fa-chevron-left"></i></button>
           <div ref="tabsRef" class="workspace-tabs">
             <button v-for="tab in state.tabs" :key="tab.key" type="button" class="workspace-tab" :class="{ active: state.active === tab.key }" @click="state.active = tab.key">
-              <span>{{ tab.title }}</span>
+              <span>{{ tab.title }}<span v-if="tab.dirty" class="dirty-dot" aria-label="未保存"> •</span></span>
               <i class="tab-close fas fa-times" role="button" :aria-label="'关闭' + tab.title" @click.stop="closeTab(tab.key)"></i>
             </button>
           </div>
@@ -270,6 +289,16 @@ export default {
           <div v-if="!dashboardScopes[state.active]" class="page-title">
             <button v-if="currentTab?.kind" aria-label="返回上一页" @click="closeTab(currentTab.key)"><el-icon><ArrowLeft /></el-icon></button>
             <h1>{{ currentTab?.title }}</h1>
+            <div class="purchase-guide" v-if="state.active==='purchases' || state.active==='materialPayments'">
+              <strong :class="{current:state.active==='purchases'}">1　采购事前审批</strong>
+              <span>→　验收入库　→</span><strong :class="{current:state.active==='materialPayments'}">2　收货付款事后审批</strong>
+              <el-button v-if="state.active==='purchases' && canView('materialPayments')" link @click="openPage('materialPayments')">查看物资付款 ↗</el-button>
+              <el-button v-if="state.active==='materialPayments' && canView('purchases')" link @click="openPage('purchases')">查看采购收货 ↗</el-button>
+            </div>
+            <button class="focus-toggle" type="button" :aria-pressed="focused" @click="focused=!focused"
+              :title="focused ? '恢复导航和标签页' : '隐藏导航和标签页，扩大工作区'">
+              <el-icon><FullScreen v-if="!focused"/><Close v-else/></el-icon>{{ focused ? '退出专注' : '专注模式' }}
+            </button>
           </div>
           <component v-for="tab in editorTabs" :is="tab.module === 'workflowFlow' ? 'workflow-page' : 'generic-list'" v-show="state.active === tab.key" :key="tab.key" :schema-key="tab.module" :editor-tab="tab" />
           <workflow-detail v-if="currentTab?.kind === 'view'" :key="currentTab.key" :module="currentTab.module" :record-id="currentTab.recordId" :approval-id="currentTab.approvalId" :snapshot="currentTab.snapshot" :editable="currentTab.editable" @close="closeTab(currentTab.key)" />

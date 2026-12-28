@@ -75,10 +75,6 @@ class RuoYiPropertyMySqlIT {
             assertTrue(System.getenv().getOrDefault("RABBITMQ_VHOST","").matches("/(integration|wuye_test_[A-Za-z0-9_-]+)"),
                     "Use an isolated test vhost");
         }
-        if ("true".equalsIgnoreCase(System.getenv("WUYE_ES_ENABLED"))) {
-            assertTrue(System.getenv().getOrDefault("WUYE_ES_INDEX","").matches("wuye-(isolated-|services-)?test[a-z0-9-]*"),
-                    "Use an isolated search index");
-        }
         try (var con = DriverManager.getConnection(config.get("db.url"),config.get("db.username"),config.get("db.password"));
              var stmt = con.createStatement(); var tables = stmt.executeQuery("SHOW TABLES")) {
             assertFalse(tables.next(), "Use an empty test schema");
@@ -96,9 +92,9 @@ class RuoYiPropertyMySqlIT {
             var finance = assign(admin,"finance","P003","R-FINANCE");
             var clerk = assign(admin,"clerk","P001","R-SERVICE");
             var routes = getJson(admin,"getRouters").path("data");
-            assertEquals(40,routes.findValuesAsText("component").stream().filter(c -> c.startsWith("wuye/")).count());
+            assertEquals(39,routes.findValuesAsText("component").stream().filter(c -> c.startsWith("wuye/")).count());
             for (String key : routes.findValuesAsText("name")) {
-                if (key.startsWith("Group") || List.of("todo","propertyDashboard","workflowFlow","approvalRecords","search").contains(key)) continue;
+                if (key.startsWith("Group") || List.of("todo","propertyDashboard","workflowFlow","approvalRecords").contains(key)) continue;
                 var list = getJson(admin,"wuye/" + key + "/list?pageNum=1&pageSize=2");
                 assertEquals(200,list.path("code").asInt(),key);
                 assertTrue(list.path("rows").isArray(),key);
@@ -154,13 +150,20 @@ class RuoYiPropertyMySqlIT {
             send(buyer,purchase + "/receive",receipt,403);
             assertTrue(getJson(admin,"monitor/operlog/list").path("total").asInt() > 0);
             assertTrue(getJson(admin,"monitor/logininfor/list").path("total").asInt() >= 4);
-            if (context.getEnvironment().getProperty("wuye.search.enabled",Boolean.class,false)) {
-                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(40)).until(
-                        () -> "Elasticsearch".equals(getJson(admin,"wuye/search?keyword=午餐食材").path("data").path("engine").asText()));
+            assertFalse(routes.findValuesAsText("name").contains("search"));
+            assertFalse(getJson(admin,"getInfo").path("permissions").toString().contains("wuye:search:"));
+            var detail = getJson(buyer,"wuye/purchases/list?eq_id=" + id + "&pageSize=1");
+            assertEquals(id,detail.path("rows").get(0).path("id").asText());
+            call(get("/api/wuye/purchases/list?eq_id=" + id),clerk,403);
+            try (var con = context.getBean(javax.sql.DataSource.class).getConnection();
+                 var stmt = con.createStatement(); var tables = stmt.executeQuery("SHOW TABLES LIKE 'wuye_search_queue'")) {
+                if (tables.next()) {
+                    try (var check = con.createStatement(); var rows = check.executeQuery("SELECT COUNT(*) FROM wuye_search_queue")) {
+                        assertTrue(rows.next());
+                        assertEquals(0, rows.getLong(1));
+                    }
+                }
             }
-            assertEquals(1,getJson(buyer,"wuye/search?keyword=午餐食材&module=purchases").path("data").path("total").asInt());
-            assertEquals(0,getJson(clerk,"wuye/search?keyword=午餐食材").path("data").path("total").asInt());
-            call(get("/api/wuye/search?module=purchases"),clerk,403);
             if (context.getBean(SessionStore.class) instanceof SessionStore.Redis) {
                 var payload = json.writeValueAsBytes(Map.of("projectId","P001","name","5-101","status","自住"));
                 String nonce = java.util.UUID.randomUUID().toString();
@@ -176,6 +179,7 @@ class RuoYiPropertyMySqlIT {
             var notices = getJson(buyer,"wuye/notices").path("data");
             assertEquals(3, notices.size());
             var ops = getJson(admin, "wuye/operations").path("data");
+            assertFalse(ops.has("search"));
             assertEquals(0,ops.path("unsent").asInt());
             assertEquals(0,ops.path("missing").asInt());
             send(admin, "operations/retry",Map.of(),200);

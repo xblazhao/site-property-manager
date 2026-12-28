@@ -2,7 +2,7 @@ import * as Vue from 'vue'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { state } from '@/domain/workspace'
 const navSymbols = {
-  'search':'Search','tasks':'Tickets','chart-line':'DataAnalysis', building:'OfficeBuilding',headset:'Service',
+  'tasks':'Tickets','chart-line':'DataAnalysis', building:'OfficeBuilding',headset:'Service',
   boxes:'Box',store:'Shop',wallet:'Wallet',users:'User','folder-open':'FolderOpened',tools:'Setting',
   stream:'Share'
 };

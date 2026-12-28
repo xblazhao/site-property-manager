@@ -21,8 +21,6 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import com.ruoyi.system.mapper.SysDirectoryMapper;
 import com.ruoyi.system.mapper.ProcurementEventMapper;
-import com.ruoyi.system.mapper.SearchQueueMapper;
-import com.ruoyi.wuye.service.SearchDocument;
 import com.ruoyi.system.mapper.WuyeRecordMapper;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
@@ -87,7 +85,6 @@ public final class BusinessRecordDao implements AutoCloseable {
             configuration.addMapper(SysDirectoryMapper.class);
             configuration.addMapper(WuyeRecordMapper.class);
             configuration.addMapper(ProcurementEventMapper.class);
-            configuration.addMapper(SearchQueueMapper.class);
             sessions = new SqlSessionFactoryBuilder().build(configuration);
             try {
                 Flyway.configure().dataSource(dataSource).locations("classpath:db/migration")
@@ -188,9 +185,6 @@ public final class BusinessRecordDao implements AutoCloseable {
                             changed = true;
                         } else {
                             upsert(records, module, entry.getValue());
-                            if (SearchDocument.modules().contains(module)) {
-                                session.getMapper(SearchQueueMapper.class).enqueue(module, entry.getKey());
-                            }
                             if ("logs".equals(module) && !before.containsKey(entry.getKey())) {
                                 enqueueTransition(session.getMapper(ProcurementEventMapper.class), entry.getValue(), desired);
                             }
@@ -203,7 +197,6 @@ public final class BusinessRecordDao implements AutoCloseable {
                             changed = true;
                         } else {
                             records.delete(module, id);
-                            if (SearchDocument.modules().contains(module)) session.getMapper(SearchQueueMapper.class).enqueue(module, id);
                         }
                     }
                 }

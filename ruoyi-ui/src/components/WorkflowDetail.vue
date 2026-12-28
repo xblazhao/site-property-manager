@@ -1,5 +1,5 @@
 <script>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { C } from '@/domain'
 import { state, api, num, money, projectName, relationName, statusType, displayText, projectBranch, refreshBootstrap, legacyItems, lineTotal, downloadAttachment } from '@/domain/workspace'
@@ -10,7 +10,16 @@ export default {
   emits: ['close'],
   setup(props, { emit }) {
     const flowVisible = ref(false), loading = ref(false), acting = ref(false);
-    const detail = ref({}), comment = ref('');
+    const tab = state.tabs.find(tab => tab.key === state.active)
+    const detail = ref({}), comment = ref(tab?.comment || '')
+    if (tab && props.editable) {
+      watch(comment, value => {
+        tab.comment = value
+        tab.dirty = !!value.trim()
+      })
+      watch(acting, value => { tab.saving = value }, {flush:'sync'})
+    }
+    const measure = value => num(value).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:3})
     const schema = computed(() => C.schemas[props.module] || { title: props.module, fields: [] });
     const record = computed(() => props.snapshot || detail.value.record || {});
     const documentStatus = computed(() => (props.approvalId && detail.value.instance?.status) || record.value.status);
@@ -63,11 +72,15 @@ export default {
       return detail.value.instance?.status === '已通过' ? [...rows, { nodeName: '流程完成', status: '已通过' }] : rows;
     });
     const review = async action => {
+      if (acting.value) return
       if (action === 'reject' && !comment.value.trim()) return ElMessage.warning('驳回时请填写审批意见');
       acting.value = true;
       try {
         await api(`/api/approvals/${props.approvalId || detail.value.instance?.id}`, { method: 'POST', body: JSON.stringify({ action, comment: comment.value }) });
-        await refreshBootstrap();
+        if (tab) { tab.dirty = false; tab.comment = '' }
+        try { await refreshBootstrap() }
+        catch { ElMessage.warning('审批已处理，刷新失败，请重新进入待办核对。') }
+        acting.value = false
         ElMessage.success(action === 'pass' ? '审批已通过，业务数据已联动更新' : '已驳回，发起人可修改后重新提交');
         emit('close');
       } catch (error) { ElMessage.error(error.message); }
@@ -86,7 +99,7 @@ export default {
       return displayText(record.value, field);
     };
     onMounted(load);
-    return { state, flowVisible, loading, acting, detail, comment, schema, record, documentStatus, fieldSections, fileFields, items,
+    return { state, measure, flowVisible, loading, acting, detail, comment, schema, record, documentStatus, fieldSections, fileFields, items,
       linkedPurchases, attachmentName, taskRows, diagramNodes, review, print, close: () => emit('close'), money, statusType,
       lineTotal, fieldValue, projectName, projectBranch, relationName, downloadAttachment, num };
   },
@@ -133,11 +146,11 @@ export default {
           <el-table-column prop="materialName" label="物资名称" min-width="107" />
           <el-table-column prop="spec" label="规格型号" min-width="133" />
           <el-table-column prop="unit" label="单位" min-width="100" />
-          <el-table-column label="采购数量" min-width="96"><template #default="{ row }">{{ money(row.quantity) }}</template></el-table-column>
-          <el-table-column label="采购单价(元)" min-width="110"><template #default="{ row }">{{ money(row.price) }}</template></el-table-column>
+          <el-table-column label="采购数量" min-width="96"><template #default="{ row }">{{ measure(row.quantity) }}</template></el-table-column>
+          <el-table-column label="采购单价(元)" min-width="110"><template #default="{ row }">{{ measure(row.price) }}</template></el-table-column>
           <el-table-column label="计划金额" min-width="110"><template #default="{row}">{{money(row.amount ?? row.quantity*row.price)}}</template></el-table-column>
-          <el-table-column v-if="record.receiptStatus==='已收货'" label="实收数量" min-width="95"><template #default="{ row }">{{ money(row.actualQuantity ?? row.quantity) }}</template></el-table-column>
-          <el-table-column v-if="record.receiptStatus==='已收货'" label="实收单价(元)" min-width="110"><template #default="{ row }">{{ money(row.actualPrice ?? row.price) }}</template></el-table-column>
+          <el-table-column v-if="record.receiptStatus==='已收货'" label="实收数量" min-width="95"><template #default="{ row }">{{ measure(row.actualQuantity ?? row.quantity) }}</template></el-table-column>
+          <el-table-column v-if="record.receiptStatus==='已收货'" label="实收单价(元)" min-width="110"><template #default="{ row }">{{ measure(row.actualPrice ?? row.price) }}</template></el-table-column>
           <el-table-column v-if="record.receiptStatus==='已收货'" label="实收金额(元)" min-width="120"><template #default="{ row }">{{ money(lineTotal(row)) }}</template></el-table-column>
         </el-table>
       </template>

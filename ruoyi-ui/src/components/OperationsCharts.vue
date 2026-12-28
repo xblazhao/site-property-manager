@@ -87,11 +87,11 @@ onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
 </template>
 
 <style scoped>
-.charts { margin-top:28px; padding:20px; border:1px solid var(--line); border-radius:18px }
+.charts { margin-top:16px; padding:16px; border:1px solid var(--line); border-radius:18px }
 .chart-title { display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:12px }
 .display-toggle { display:flex; align-items:center; justify-self:start; gap:5px; font-size:13px; color:var(--muted); min-height:28px }
 .display-toggle:hover { color:var(--ink); text-decoration:underline }
-.chart-canvas { height:252px; width:100%; margin-top:16px }
+.chart-canvas { height:clamp(215px,27vh,290px); width:100%; margin-top:16px }
 small,p {color:var(--muted)}
 small {grid-column:1/-1}
 p {padding:32px 0;text-align:center}

@@ -150,25 +150,6 @@ public final class BusinessService {
         return Set.copyOf(allowedModules(user));
     }
 
-    /** Used only by the internal transactional index worker. Missing rows produce delete events. */
-    public synchronized SearchDocument indexDocument(String module, String id) {
-        if (!SearchDocument.modules().contains(module)) throw new IllegalArgumentException("未知索引模块");
-        return table(module).stream().filter(row -> id.equals(row.get("id")))
-                .map(row -> SearchDocument.of(module, row)).findFirst().orElse(null);
-    }
-
-    /** Re-authorize each result using the same project and document rules as the ledger. */
-    public synchronized List<SearchDocument> searchRows(String module, Map<String,Object> user, Set<String> candidates) {
-        checkAccess(module, user, false);
-        if (!SearchDocument.modules().contains(module)) throw new IllegalArgumentException("请选择可以搜索的模块");
-        var hierarchy = access.organizations();
-        var projects = projectScope(module,user,hierarchy);
-        return table(module).stream().filter(row -> candidates == null || candidates.contains(str(row.get("id"))))
-                .filter(row -> isAdmin(user) || inScope(module,row,hierarchy.accountOrganization(user),projects,hierarchy))
-                .filter(row -> !"library".equals(module) || access.mayReadDocument(row,user,hierarchy))
-                .map(row -> SearchDocument.of(module,row)).toList();
-    }
-
     public synchronized Set<String> visibleProjects(String module, Map<String,Object> user) {
         checkAccess(module, user, false);
         return isAdmin(user) ? null : projectScope(module,user,access.organizations());

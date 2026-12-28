@@ -1,5 +1,5 @@
 <script>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { C } from '@/domain'
 import { state, money, api, serverDate, isAdmin, canView, projectName, projectBranch, visibleMenus, openPage, openDocument, refreshBootstrap } from '@/domain/workspace'
@@ -80,7 +80,7 @@ export default {
       return ordered.slice((page.value - 1) * size.value, page.value * size.value);
     });
     let requestId = 0;
-    const load = async () => {
+    const load = async (restorePage = 1) => {
       const request = ++requestId;
       try {
         const [data, definitions] = await Promise.all([
@@ -98,7 +98,7 @@ export default {
           && (!filters.billNo || String(row.billNo || '').includes(filters.billNo.trim()))
           && (!filters.branch || row.branch === filters.branch)
           && (!keyword || Object.values(row).some(value => String(value).toLowerCase().includes(keyword))));
-        page.value = 1;
+        page.value = Math.min(Number.isSafeInteger(restorePage) ? restorePage : 1, Math.max(1,Math.ceil(rows.value.length / size.value)))
         selected.value = [];
       } catch (error) {
         if (request !== requestId) return;
@@ -147,11 +147,22 @@ export default {
     };
     const reset = () => { Object.assign(filters, emptyFilters); load(); };
     watch(() => props.forcedBox, value => { box.value = value === 'todo' ? state.todoBox : value; });
-    watch([box, audit], ([value]) => {
+    const tab = state.tabs.find(tab => tab.key === (audit.value ? 'approvalRecords' : 'todo'))
+    onBeforeUnmount(() => {
+      requestId++
+      if (tab) tab.approvalQuery = {box:box.value, filters:{...filters}, page:page.value, size:size.value, sort:sort.value}
+    })
+    watch([box, audit], ([value], previous) => {
       if (props.forcedBox === 'todo') state.todoBox = value;
       rows.value = [];
       selected.value = [];
-      reset();
+      const saved = tab?.approvalQuery
+      if (!previous?.length && saved?.box === value) {
+        Object.assign(filters,saved.filters)
+        size.value = saved.size
+        sort.value = saved.sort
+        load(saved.page)
+      } else reset()
     }, { immediate: true });
 
     return { money, tasks, openQueue, showApprovals, shortcuts, openPage, isAdmin, state, box, audit, versions, filters, rows, selected, page, size, sort, visibleRows, batchRunning, projects, changeBranch,

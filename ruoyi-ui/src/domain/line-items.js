@@ -1,10 +1,11 @@
+import { purchaseHeaders, appendPurchases, blankItem, lineIssue } from './purchaseEntry'
 import { C } from './config.js'
 import * as Vue from 'vue'
 import * as Excel from '@/utils/excel'
 import { ElMessage } from 'element-plus'
 
 const definitions = {
-  purchases: { category:'物资分类', materialName:'物资名称', spec:'规格型号', unit:'单位', quantity:'采购数量', price:'采购单价(元)' },
+  purchases: purchaseHeaders,
   salaryPayments: { employeeId:'姓名', attendanceDays:'考勤天数', grossSalary:'应发工资', actualSalary:'实发工资', remark:'备注' },
 };
 C.lineItems = (key, form, staff) => {
@@ -16,7 +17,8 @@ C.lineItems = (key, form, staff) => {
     selected.value = [];
   };
   const download = () => {
-    const data = form.items.map((line, index) => [index + 1, ...Object.keys(labels).map(k =>
+    const rows = key === 'purchases' ? form.items.filter(row => !blankItem(row)) : form.items;
+    const data = rows.map((line, index) => [index + 1, ...Object.keys(labels).map(k =>
       k === 'employeeId' ? staff.value.find(e => e.id === line.employeeId)?.name || line.employeeId : line[k] ?? '')]);
     const blob = Excel.writeXlsx('明细', ['序号', ...Object.values(labels)], data);
     const link = document.createElement('a');
@@ -46,15 +48,21 @@ C.lineItems = (key, form, staff) => {
               if (matches.length !== 1) throw new Error('第 ' + (i+2) + ' 行未匹配到唯一的本项目人员');
               value = matches[0].id;
             } else if (['score','attendanceDays','grossSalary','actualSalary','quantity','price','actualQuantity','actualPrice'].includes(k)) {
+              if (key === 'purchases' && !/^\d{1,10}(\.\d{1,3})?$/.test(value)) throw new Error('第 ' + (i+2) + ' 行的' + labels[k] + '格式不正确');
               value = Number(value);
               if (!Number.isFinite(value) || value < 0) throw new Error('第 ' + (i+2) + ' 行的' + labels[k] + '无效');
             }
             line[k] = value;
           });
           if (!(key === 'purchases' ? line.materialName : line.employeeId)) throw new Error('请检查第 ' + (i+2) + ' 行和表头');
+          if (key === 'purchases') {
+            const issue = lineIssue(line)
+            if (issue) throw new Error('第 ' + (i+2) + ' 行，' + issue[1])
+          }
           return line;
         });
-        form.items.push(...lines);
+        if (key === 'purchases') appendPurchases(form.items, lines)
+        else form.items.push(...lines)
         ElMessage.success('已导入 ' + lines.length + ' 条明细');
       } catch (error) { ElMessage.error(error.message); }
     };

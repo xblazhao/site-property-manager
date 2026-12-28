@@ -71,10 +71,6 @@ public class SysPermissionService implements TokenService.Principals {
                 permissions.add(code);
             }
         }
-        if (com.ruoyi.wuye.service.SearchDocument.modules().stream().anyMatch(module -> permissions.contains("wuye:"+module+":list"))) {
-            permissions.add("wuye:search:access");
-            permissions.add("wuye:search:list");
-        }
         if (allowed.contains("workflowApprovals")) permissions.add("wuye:workflowApprovals:list");
         var principal = new LoginUser(sysUser.getUserId(), sysUser.getDeptId(), sysUser, permissions);
         principal.setAccount(account);

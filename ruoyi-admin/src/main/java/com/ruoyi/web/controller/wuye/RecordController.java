@@ -68,11 +68,6 @@ public class RecordController extends com.ruoyi.common.core.controller.BaseContr
     @GetMapping({"/bootstrap","/wuye/bootstrap"})
     public Map<String, Object> bootstrap(@AuthenticationPrincipal LoginUser login) throws IOException {
         var data = businessService.bootstrap(login.getAccount());
-        if (login.getPermissions().contains("wuye:search:list")) {
-            var enabled = new java.util.TreeSet<>(businessService.permissions(login.getAccount()));
-            enabled.add("search");
-            data.put("allowedModules", enabled);
-        }
         if (login.getPermissions().contains("wuye:permissionSettings:edit")) {
             data.put("actionDirectory", menus.selectActions());
         }

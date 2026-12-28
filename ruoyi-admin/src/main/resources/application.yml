@@ -65,8 +65,3 @@ wuye:
   data: ${WUYE_DATA_DIR:data}
   # Optional, external Vite build for the Windows preview only.
   ui: ${WUYE_UI_DIR:}
-  search:
-    enabled: ${WUYE_ES_ENABLED:false}
-    url: ${ELASTICSEARCH_URL:http://127.0.0.1:9200}
-    api-key: ${ELASTICSEARCH_API_KEY:}
-    index: ${WUYE_ES_INDEX:wuye-records-v1}

@@ -8,10 +8,10 @@ let body = fs.readFileSync(input, 'utf8').replace(/href="([^"]+\.md)"/g, (link, 
   decodeURIComponent(target) === '若依架构与中间件.md' ? 'href="docs/' + target + '"' : link)
 const linked=Array.from(body.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g), ([_,id,title])=>'<a href="#'+id+'">'+title+'</a>').join('')
 const shot=(name,caption)=>!dir || !fs.existsSync(dir+name+'.png') ? '' : '<figure><img alt="'+caption+'" src="data:image/png;base64,'+fs.readFileSync(dir+name+'.png').toString('base64')+'"><figcaption>'+caption+'</figcaption></figure>'
-body=body.replace(/<h2 [^>]+>7\./,part=>shot('demo-home','首次登录后的运营看板。试用库含住宅、商办和工地三种项目。')+part)
+body=body.replace(/<h2 [^>]+>7\./,part=>shot('demo-home','管理员运营看板。示例含住宅、商办和工地三个虚构项目。')+part)
 .replace(/<h3 [^>]+>7\.1/,part=>shot('demo-users','管理员打开账户管理，点击新增。')+shot('demo-add','新增账号，选择所属组织，保存后再分配岗位。')+shot('desk','客服工作台只显示获授权的功能。')+part)
 .replace(/<h3 [^>]+>7\.2/,part=>shot('before','采购事前审批。填写计划数量和计划单价。')+shot('receive','核对实收货物和退回原因，确认后只更新库存。')+shot('review-evidence','收货付款事后审批。核对计划和实收，确认本次金额。')+part)
-.replace(/<h2 [^>]+>8\./,part=>shot('search','业务搜索的结果可打开原始单据。')+shot('new-dashboard','有业务数据时的 ECharts 趋势示例。')+part)
+.replace(/<h2 [^>]+>8\./,part=>shot('entry-ledger','台账可按条件查询并调整显示列。进入单据再返回时会保留查询条件。')+shot('entry-lines','录入和粘贴多行物资，核对计划合计。')+shot('release-focus','专注模式下收起筛选，扩大台账。')+part)
 .replace(/<table>/g,'<div class="table"><table>').replace(/<\/table>/g,'</table></div>')
 const page=`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -40,7 +40,7 @@ dialog img{max-height:88vh;object-fit:contain;cursor:zoom-out}
 @media(max-width:880px){main{display:block;padding:20px}aside{position:static;margin-bottom:24px;max-height:none}h1{font-size:25px}h2{font-size:21px}td,th{padding:8px}header b{font-size:12px}table{font-size:14px}}
 @media print{aside,header,button,dialog{display:none}main{display:block;padding:0}pre,figure,tr{break-inside:avoid}h2,h3{break-after:avoid}body{font-size:12px}}
 </style></head>
-<body><header><b>XXX物业管理系统　·　v3.0.0</b><button type="button" onclick="window.print()">打印 / 保存为 PDF</button></header>
+<body><header><b>XXX物业管理系统　·　v3.1.0</b><button type="button" onclick="window.print()">打印 / 保存为 PDF</button></header>
 <main><aside><b>安装步骤</b>${linked}</aside><article>${body}</article></main>
 <dialog aria-label="截图大图，点击关闭"><img alt="查看大图"></dialog>
 <script>

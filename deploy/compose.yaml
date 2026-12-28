@@ -35,26 +35,7 @@ services:
       interval: 15s
       timeout: 8s
       retries: 10
-  elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.4
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:9200:9200"
-    environment:
-      discovery.type: single-node
-      cluster.name: wuye-search
-      xpack.security.enabled: "true"
-      xpack.security.http.ssl.enabled: "false"
-      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?set ELASTIC_PASSWORD}
-      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
-    volumes:
-      - es_data:/usr/share/elasticsearch/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -u elastic:\"$$ELASTIC_PASSWORD\" http://localhost:9200/_cluster/health >/dev/null"]
-      interval: 15s
-      timeout: 6s
-      retries: 15
+
 volumes:
   redis_data:
   rabbit_data:
-  es_data:

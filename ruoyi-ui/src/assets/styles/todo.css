@@ -1,22 +1,22 @@
 /* 审批分类 */
-.todo-page .box-tabs.el-tabs { flex:none; margin:0 var(--gutter) 19px; width:fit-content; background:#f1f1f3; border-radius:10px; padding:3px }
+.todo-page .box-tabs.el-tabs { flex:none; margin:0 var(--gutter) 10px; width:fit-content; background:#f1f1f3; border-radius:10px; padding:3px }
 .box-tabs .el-tabs__header { margin:0 }
 .box-tabs .el-tabs__nav-wrap { margin:0 }
 .box-tabs .el-tabs__nav-wrap::after,.box-tabs .el-tabs__content,.box-tabs .el-tabs__active-bar { display:none }
 .box-tabs .el-tabs__item { height:32px; min-width:78px; padding:0 20px!important; border-radius:8px; font-size:14px; color:var(--muted) }
 .box-tabs .el-tabs__item.is-active { color:var(--ink); background:white; box-shadow:0 1px 3px #0002; font-weight:550 }
 .todo-page .enterprise-table .table-link { white-space:normal; text-align:left; line-height:1.5 }
-.approval-document .document-body { padding: 15px var(--gutter) 0; flex: none; }
+.approval-document .document-body { padding: 0 var(--gutter) 6px; flex: none; }
 .approval-document .section-bar {
   min-height: 39px;
-  margin: 30px 0 15px;
+  margin: 10px 0;
   padding: 8px 10px;
   border: 0;
   background: #f7f7f7;
   color: #000;
   font-size: 14px;
 }
-.approval-document .ro-grid { gap: 15px 20px; padding: 0; }
+.approval-document .ro-grid { gap: 9px 16px; padding: 0; }
 .approval-document .ro-item { grid-template-columns: 120px minmax(0, 1fr); gap: 10px; margin: 0; }
 .approval-document .ro-item > label { padding-top: 7px; color: #333; }
 .approval-document .ro-item > label.required::before { margin: 0; color: var(--ink); }
@@ -37,13 +37,13 @@
   border-bottom: 1px solid currentColor;
   transform: rotate(45deg);
 }
-.approval-document .ro-value.area { min-height: 100px; }
+.approval-document .ro-value.area { min-height: 42px; }
 .approval-document .ro-pair { gap: 4px; min-width: 0; }
 .approval-document .ro-attachment .el-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .approval-document .flow-button { margin: 0 0 10px; height: 33px; }
 .approval-document .flow-button i { margin-right: 5px; }
 .approval-document .staff-grades { margin-top: 15px; }
-.workflow-editor .ro-grid.document-body { padding: 15px var(--gutter) 0; }
+.workflow-editor .ro-grid.document-body { padding: 0 var(--gutter) 6px; }
 .workflow-editor .el-input__wrapper, .workflow-editor .el-select__wrapper { min-height: 36px; padding: 0 12px; }
 .workflow-list .el-table .el-table__cell .el-button { margin: 0 2px; padding: 2px 0; font-size: 13px; }
 .workflow-list .el-table .el-table__cell .el-button i { margin-right: 3px; }

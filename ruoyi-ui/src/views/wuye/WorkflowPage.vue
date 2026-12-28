@@ -1,5 +1,5 @@
 <script>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { state, api, menuTitles, openPage, openDocument, closeTab } from '@/domain/workspace'
 import * as Excel from '@/utils/excel'
@@ -14,6 +14,11 @@ export default {
     const empty = { flowName: '', flowCode: '', version: '', enabled: '' };
     const filters = reactive({ ...empty }), applied = ref({ ...empty });
     const form = reactive({ flowName: '', flowCode: '', version: '', page: '', module: '', ...props.editorTab?.row });
+    if (props.editorTab) {
+      const initial = JSON.stringify(form)
+      watch(form, () => { props.editorTab.dirty = JSON.stringify(form) !== initial })
+      watch(busy, value => { props.editorTab.saving = value }, {flush:'sync'})
+    }
     const columns = [
       ['flowName', '流程名称', 149], ['flowCode', '流程编码', 170], ['page', '审批页面', 246],
       ['version', '版本号', 80], ['published', '已发布', 80], ['updatedAt', '更新时间', 139]
@@ -85,6 +90,8 @@ export default {
       try {
         await api(endpoint, { method: 'POST', body: JSON.stringify(payload(form)) });
         ElMessage.success('流程图已保存为草稿');
+        props.editorTab.dirty = false
+        busy.value = false
         closeTab(props.editorTab.key);
       } catch (error) { ElMessage.error(error.message); }
       finally { busy.value = false; }

@@ -2,6 +2,8 @@
 import { ref, reactive, computed, watch, nextTick, onBeforeUnmount, onMounted, watchEffect } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { C } from '@/domain'
+import PurchaseItems from '@/components/PurchaseItems.vue'
+import { emptyItem, purchasePayload, lineCents } from '@/domain/purchaseEntry'
 import OperationsPanel from '@/components/OperationsPanel.vue'
 import auth from '@/plugins/auth'
 import { state, api, num, money, serverDate, serverMonth, isAdmin, canView, referenceSources, menuTitles, projectName, relationName, statusType, isMoneyField, displayText, isStatusValue, projectBranch, branchNames, openPage, openDocument, closeTab, showLogin, refreshBootstrap, legacyItems, downloadAttachment } from '@/domain/workspace'
@@ -10,7 +12,7 @@ import * as Excel from '@/utils/excel'
 
 export default {
   name: 'GenericList',
-  components:{OperationsPanel},
+  components:{OperationsPanel, PurchaseItems},
   props: { schemaKey: { type: String, required: true }, editorTab: { type: Object, default: null } },
   setup(props) {
     const schema = computed(() => {
@@ -125,9 +127,44 @@ export default {
       if (!schema.value.columns && schema.value.workflow && !keys.includes('status')) result.push(virtualColumns.status);
       return result;
     });
+    const compactQuery = window.matchMedia('(max-width: 720px)')
+    const filtersVisible = ref(!compactQuery.matches)
+    const filterCount = computed(() => Object.values(filters).filter(value =>
+      Array.isArray(value) ? value.some(Boolean) : value !== '' && value != null).length)
+    const ledgerTable = ref(null)
+    const columnKey = computed(() => ['wuye.columns',state.user?.id,key,logType.value].join('.'))
+    const hiddenColumns = ref([])
+    const requiredColumn = column => column.key === columns.value[0]?.key || column.link
+    watch(columnKey, storageKey => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
+        hiddenColumns.value = Array.isArray(saved) ? saved.filter(k => typeof k === 'string') : []
+      } catch { hiddenColumns.value = [] }
+    }, {immediate:true})
+    const setHidden = keys => {
+      hiddenColumns.value = keys
+      try { localStorage.setItem(columnKey.value, JSON.stringify(keys)) } catch { /* optional preference */ }
+      nextTick(() => ledgerTable.value?.doLayout())
+    }
+    const toggleColumn = column => {
+      if (requiredColumn(column)) return
+      setHidden(hiddenColumns.value.includes(column.key) ? hiddenColumns.value.filter(key => key !== column.key)
+        : [...hiddenColumns.value, column.key])
+    }
+    const columnWidth = col => {
+      const widths = {
+        projectId:110,roomId:139,status:94,receiptStatus:94,month:85,orderNo:148,billNo:150,receiptNo:148,
+        date:106,purchaseDate:106,entryDate:106,startDate:106,endDate:106,quantity:85,unit:64,
+        phone:112,contact:82,area:86,assignee:88,updatedAt:156,createdAt:156
+      }
+      if (col.key === 'category') return key === 'purchases' ? 108 : 88
+      if (col.key === 'status' && ['purchases','materialPayments'].includes(key)) return 109
+      return widths[col.key] || col.width || (col.money ? 96 : 112)
+    }
     const columnGroups = computed(() => {
       const result = [];
       for (const col of columns.value) {
+        if (!requiredColumn(col) && hiddenColumns.value.includes(col.key)) continue
         if (!col.group) result.push(col);
         else {
           if (result.at(-1)?.label !== col.group) result.push({ key:col.group, label:col.group, children:[] });
@@ -359,7 +396,10 @@ export default {
         else if (field.type === 'checkbox') form[field.key] = ['是',true,'true',1].includes(value);
         else if (field.type === 'salaryLines') form[field.key] = Array.isArray(value) ? value.map(line => ({...line})) : [];
         else if (field.initial != null && value == null) form[field.key] = field.initial;
-        else if (field.type === 'items') form[field.key] = row ? legacyItems(row).map(line => ({ ...line })) : [];
+        else if (field.type === 'items') {
+          const original = row ? legacyItems(row) : []
+          form[field.key] = original.length ? original.map(line => ({...line})) : [emptyItem()]
+        }
         else if (field.type === 'purchaseMulti') form[field.key] = Array.isArray(row?.purchaseIds) && row.purchaseIds.length ? [...row.purchaseIds] : [row?.purchaseId].filter(Boolean);
         else if (value != null) form[field.key] = value;
         else if (key === 'purchases' && field.key === 'receiver') form.receiver = state.user.name;
@@ -394,15 +434,15 @@ export default {
       Object.assign(form, {longitude:locationPicker.longitude, latitude:locationPicker.latitude});
       locationPicker.visible = false;
     };
-    const addPerson = () => form.items.push({employeeId:'',actualSalary:0,remark:''});
+    const addPerson = () => {
+      form.items.push({employeeId:'',actualSalary:0,remark:''})
+      nextTick(() => formRef.value?.$el.querySelector('.items-editor tr:last-child .el-select__input')?.focus())
+    }
     if (props.editorTab && key === 'salaryPayments') Vue.watchEffect(() => {
-      if (form.items?.length) form.amount = Math.round(form.items.reduce((a,line) => a + num(line.actualSalary),0)*100)/100;
+      if (form.items) form.amount = form.items.length ? Math.round(form.items.reduce((a,line) => a + num(line.actualSalary),0)*100)/100 : undefined;
     });
-    const emptyItem = () => ({ category: '其他', materialName: '', spec: '', unit: '', quantity: undefined, price: undefined });
-    const addItem = key => form[key].push(emptyItem());
-    const removeItem = (key, index) => form[key].splice(index, 1);
-    const itemAmount = line => Math.round((num(line.quantity)*num(line.price)+Number.EPSILON)*100)/100;
-    const itemsTotal = key => (form[key] || []).reduce((sum, line) => sum + itemAmount(line), 0);
+    const purchaseEditor = ref(null)
+    const setPurchaseEditor = instance => { purchaseEditor.value = instance }
     const receiptQuery = ref(''), receiptSearch = ref('');
     const purchaseChoices = computed(() => (state.data.purchases || []).filter(row => row.receiptStatus === '已收货'
       && (isAdmin() || state.data.moduleProjects?.materialPayments?.includes(row.projectId))
@@ -412,6 +452,7 @@ export default {
       && (!form.projectId || row.projectId === form.projectId) && num(row.actualAmount) - num(row.paidAmount) > 0.001));
     const receiptLines = computed(() => purchaseChoices.value.filter(row => !receiptSearch.value ||
       [row.orderNo,row.receiptNo,row.materialName,row.category].some(value => value?.includes(receiptSearch.value))));
+    const receiptValue = row => lineCents({quantity:row.actualQuantity,price:row.actualPrice})
     const selectedOrders = computed(() => (state.data.purchases || []).filter(row => form.purchaseIds?.includes(row.id)));
     const settlementTotal = computed(() => (form.purchaseIds || []).reduce((sum, id) => {
       const row = (state.data.purchases || []).find(item => item.id === id);
@@ -446,19 +487,56 @@ export default {
       reader.onerror = () => reject(new Error('附件读取失败'));
       reader.readAsDataURL(file);
     });
-    const save = async submit => {
+    const canContinue = computed(() => !dialog.row?.id && !schema.value.workflow && !schema.value.posting &&
+      ['rooms','propertyFees','inspections','employees','workers','materialSuppliers','workOrders','attendance','satisfactionSurveys'].includes(key))
+    const entryVersion = ref(0)
+    // The deep watcher already tracks changed properties. Read raw values when comparing the draft.
+    const fingerprint = () => JSON.stringify(Vue.toRaw(form))
+    let clean = ''
+    const markClean = () => {
+      clean = fingerprint()
+      props.editorTab.dirty = false
+    }
+    const nextEntry = async () => {
+      const carry = { projectId:form.projectId, month:form.month, date:form.date }
+      if (key === 'propertyFees') carry.category = form.category
+      initForm(null)
+      if (carry.projectId && form.projectId !== carry.projectId &&
+          !optionsFor({type:'project'},form,true).some(item => item.value === carry.projectId)) delete carry.projectId
+      for (const [field,value] of Object.entries(carry)) if (value && field in form) form[field] = value
+      entryVersion.value++
+      await nextTick()
+      formRef.value?.clearValidate()
+      markClean()
+      dialog.saving = false
+      await nextTick()
+      if (state.active !== props.editorTab.key) return
+      const root = formRef.value?.$el
+      const content = root?.closest('.page-content')
+      if (content) content.scrollTop = 0
+      const target = root?.querySelector('[data-field]:not([data-field="projectId"]):not([data-field="month"]):not([data-field="date"]) input:not(:disabled)')
+      target?.focus({preventScroll:true})
+    }
+    const save = async (submit, again = false) => {
       if (dialog.saving) return;
       dialog.saving = true;
-      try { await formRef.value.validate(); } catch { dialog.saving = false; return; }
+      try { await formRef.value.validate() } catch {
+        dialog.saving = false
+        await nextTick()
+        const invalid = formRef.value?.$el.querySelector('.el-form-item.is-error')
+        invalid?.scrollIntoView({block:'center'})
+        invalid?.querySelector('input:not(:disabled),textarea')?.focus({preventScroll:true})
+        return
+      }
       try {
         const values = { ...form };
         if (['purchases','materialPayments'].includes(key)) delete values.branch;
-        if (key === 'purchases' && !form.items.some(line => line.materialName?.trim())) return ElMessage.warning('请填写物资清单');
+        if (key === 'purchases' && !purchaseEditor.value?.validate()) return
         if (key === 'salaryPayments' && values.items?.length) delete values.employeeId;
         editableFields.value.forEach(field => {
           if (field.transient || field.readonly) { delete values[field.key]; return; }
           if (field.type === 'number') values[field.key] = values[field.key] == null || values[field.key] === '' ? null : Number(values[field.key]);
-          if (field.type === 'items') values[field.key] = (values[field.key] || []).filter(line => String(line.materialName || '').trim());
+          if (field.type === 'items') values[field.key] = purchasePayload(form[field.key])
         });
         for (const field of editableFields.value.filter(item => item.type === 'file')) {
           delete values[field.key];
@@ -476,6 +554,7 @@ export default {
           method: editing ? 'PUT' : 'POST', body: JSON.stringify(values)
         });
         dialog.row = saved;
+        markClean()
         Object.keys(uploads).forEach(key => delete uploads[key]);
         if (submit) {
           try { await api(`/api/records/${props.schemaKey}/${saved.id}/submit`, {method:'POST'}); }
@@ -485,9 +564,21 @@ export default {
           showLogin();
           return ElMessage.success('账户已变更，请重新登录');
         }
-        await refreshBootstrap();
-        ElMessage.success(submit ? '保存成功，已提交审批' : '保存成功');
-        closeTab(props.editorTab.key);
+        try { await refreshBootstrap() }
+        catch (error) {
+          ElMessage.warning('单据已保存，刷新列表失败，请重新打开台账核对，不要重复录入。')
+          dialog.saving = false
+          closeTab(props.editorTab.key)
+          return
+        }
+        if (again && !editing && can('add',form.projectId) && state.tabs.includes(props.editorTab)) {
+          await nextEntry()
+          ElMessage.success('已保存，请录入下一条')
+          return
+        }
+        ElMessage.success(submit ? '保存成功，已提交审批' : '保存成功')
+        dialog.saving = false
+        closeTab(props.editorTab.key)
       } catch (error) {
         if (error instanceof Error) ElMessage.error(error.message);
       } finally { dialog.saving = false; }
@@ -525,6 +616,8 @@ export default {
       if (receipt.saving) return
       receipt.saving = true
       try {
+        const missing = receipt.items.findIndex(row => receiptValue(row) == null)
+        if (missing >= 0) throw new Error('请核对第 ' + (missing+1) + ' 行的实收数量与单价，最多 3 位小数')
         const body = {items:receipt.items, receiptRemark:receipt.note}
         if (!receipt.row.items?.length) Object.assign(body, receipt.items[0])
         if (Object.values(receipt.files).reduce((n,file)=>n+(file?.size||0),0)>10*1024*1024) throw new Error('收货附件合计不能超过 10MB')
@@ -541,7 +634,6 @@ export default {
       } catch (error) { ElMessage.error(error.message) }
       finally { receipt.saving = false }
     }
-    const repeatPurchase = row => openForm({ ...row, id: undefined, orderNo: '', billNo: '', status: '草稿', receiptStatus: '未收货', actualQuantity: 0, actualPrice: 0, actualAmount: 0, paidAmount: 0 });
     // 结算：把选中的已收货单据带入物资付款新增页。
     const settle = (orders = selected.value) => {
       const chosen = orders.filter(row => row.receiptStatus === '已收货' && num(row.actualAmount) - num(row.paidAmount) > 0.001);
@@ -697,6 +789,11 @@ export default {
     };
     if (props.editorTab) {
       initForm(props.editorTab.row);
+      watch(() => dialog.saving, value => { props.editorTab.saving = value }, {flush:'sync'})
+      onMounted(() => nextTick(markClean))
+      watch([form,uploads], () => {
+        props.editorTab.dirty = fingerprint() !== clean || Object.keys(uploads).length > 0
+      })
       if (key === 'materialPayments') {
         form.receiptStart = dialog.row?.receiptStart || '';
         form.receiptEnd = dialog.row?.receiptEnd || '';
@@ -711,7 +808,27 @@ export default {
       loadFlows();
     }
     else {
-      resetState(); refreshNodes(); loadFlows();
+      // Keep filters and page only for this open tab, never keep records or selections.
+      const tab = state.tabs.find(tab => tab.key === key)
+      resetState()
+      if (tab?.query && state.drill?.key !== key && !(key === 'workflowNodes' && state.workflowFilter)) {
+        const saved = tab.query
+        for (const name of Object.keys(filters)) if (name in saved.filters) filters[name] = saved.filters[name]
+        filtersVisible.value = saved.filtersVisible
+        page.value = saved.page
+        size.value = saved.size
+        sort.value = saved.sort
+        logType.value = saved.logType
+      }
+      onBeforeUnmount(() => {
+        listRequest++
+        if (tab) tab.query = {
+          filters:JSON.parse(JSON.stringify(filters)),filtersVisible:filtersVisible.value,
+          page:page.value,size:size.value,sort:sort.value,logType:logType.value
+        }
+      })
+      refreshNodes()
+      loadFlows()
       if (state.drill?.key === key) {
         const { status, projectId, month } = state.drill;
         if (status) filters.status = status;
@@ -722,9 +839,12 @@ export default {
       nextTick(load);
       watch(() => state.workflowFilter, value => { if (value && key === 'workflowNodes') { refreshNodes(); search(); } });
     }
-    const compactQuery = window.matchMedia('(max-width: 720px)');
     const compact = ref(compactQuery.matches);
-    const syncMode = () => { compact.value = compactQuery.matches; selected.value = []; };
+    const syncMode = () => {
+      compact.value = compactQuery.matches
+      selected.value = []
+      if (!filterCount.value) filtersVisible.value = !compact.value
+    }
     onMounted(() => compactQuery.addEventListener('change', syncMode));
     onBeforeUnmount(() => compactQuery.removeEventListener('change', syncMode));
     const assignPosition = account => {
@@ -736,27 +856,22 @@ export default {
       && row.receiptStatus === '已收货' && num(row.actualAmount) > num(row.paidAmount)
     const rowActions = { schema, can, settle, canSettle, canEditRow, openForm, viewRecord, receive, resetAccountPassword, openRole,
       assignPosition, collect, submitRecord, voucher, downloadFile }
-    return { logType, auditView, can, toggleAction, compact, rowActions, columnGroups, openDocument, openPage, staff, addPerson, flows,
+    return { filtersVisible, filterCount, ledgerTable, hiddenColumns, requiredColumn, toggleColumn, setHidden, columnWidth,
+      logType, auditView, can, toggleAction, compact, rowActions, columnGroups, openDocument, openPage, staff, addPerson, flows,
       printForm, openRole, menuTitles, collection, collect, saveCollection,
       voucher, receipt, saveReceipt, downloadAttachment,
       state, schema, filters, filterFields, filterOptions, page, size, total, totals, sort, sortOptions, rows, selected, dialog, form, formRef,
       rules, columns, sumFields, summaryMethod, editableFields, formSections, canEdit, canEditRow, projectOptions, showProjectFilter, moduleGroups,
       optionsFor, roleChoices, changeRelation, generatePassword, flowDialog, isAdmin, canView, money, displayText, isStatusValue, statusType, isMoneyField, num,
       load, search, reset, openForm, onFileChange, storedAttachmentName, save, closeTab, viewRecord, resetAccountPassword, downloadFile, submitRecord,
-      deleteRecord, receive, repeatPurchase, settle, showFlow, batchDelete, exportExcel, importExcel,
-      advanced, lines, receiptLines, receiptSearch, receiptQuery, locationPicker, chooseLocation, locations, applyLocation, addItem, removeItem, itemAmount, itemsTotal, purchaseChoices, settlementTotal, projectName, projectBranch, relationName };
+      deleteRecord, receive, settle, showFlow, batchDelete, exportExcel, importExcel,
+      advanced, lines, receiptLines, receiptSearch, receiptQuery, locationPicker, chooseLocation, locations, applyLocation, setPurchaseEditor, canContinue, entryVersion, receiptValue, purchaseChoices, settlementTotal, projectName, projectBranch, relationName };
   },
 }
 </script>
 
 <template>
-  <section v-if="!editorTab" class="list-page" v-loading="state.loading">
-    <div class="purchase-guide" v-if="schema.key==='purchases' || schema.key==='materialPayments'">
-      <strong :class="{current:schema.key==='purchases'}">1　采购事前审批</strong>
-      <span>→　验收入库　→</span><strong :class="{current:schema.key==='materialPayments'}">2　收货付款事后审批</strong>
-      <el-button v-if="schema.key==='purchases' && canView('materialPayments')" link @click="openPage('materialPayments')">查看物资付款 ↗</el-button>
-      <el-button v-if="schema.key==='materialPayments' && canView('purchases')" link @click="openPage('purchases')">查看采购收货 ↗</el-button>
-    </div>
+  <section v-if="!editorTab" class="list-page ledger-list" :data-module="schema.key" v-loading="state.loading">
     <div v-if="schema.key==='logs'" class="table-toolbar">
       <el-radio-group v-model="logType" @change="reset">
         <el-radio-button value="business">业务日志</el-radio-button>
@@ -767,8 +882,8 @@ export default {
     </div>
     <operations-panel v-if="logType==='operations'" />
     <template v-else>
-    <form v-if="!auditView" class="filter-bar" @submit.prevent="search">
-      <div v-for="field in filterFields" :key="field.key" class="filter-item">
+    <form v-if="!auditView" v-show="filtersVisible" class="filter-bar" @submit.prevent="search">
+      <div v-for="field in filterFields" :key="field.key" class="filter-item" :class="{'wide-keyword':field.key==='keyword' && schema.key==='purchases'}">
         <label>{{ field.label }}</label>
         <div v-if="field.type === 'dateRange'" class="range-inputs">
           <input v-model="filters[field.key][0]" :type="field.control === 'monthRange' ? 'month' : 'date'" :aria-label="field.label + '起'" />
@@ -788,15 +903,29 @@ export default {
       <div class="filter-actions">
         <el-button native-type="submit" type="primary"><i class="fas fa-search"></i>搜索</el-button>
         <el-button @click="reset"><i class="fas fa-redo"></i>重置</el-button>
-        <el-button v-if="schema.settle && canView('materialPayments')" v-hasPermi="['wuye:materialPayments:add']" class="outline-dark" @click="settle()"><i class="fas fa-calculator"></i>合并申请付款</el-button>
       </div>
     </form>
-    <div class="table-toolbar">
+    <div class="table-toolbar ledger-toolbar">
       <el-button v-if="canEdit && !schema.editOnly" v-hasPermi="['wuye:'+schema.key+':add']" class="btn-add" @click="openForm(null)"><i class="fas fa-plus"></i>{{ schema.key==='purchases' ? '新增采购申请' : schema.key==='materialPayments' ? '新增收货付款申请' : '新增' }}</el-button>
       <el-button v-if="can('remove') && isAdmin() && canEdit && !schema.editOnly && !schema.posting && selected.length" class="btn-delete" @click="batchDelete"><i class="fas fa-trash"></i>删除</el-button>
       <el-button v-if="!auditView && can('export')" class="btn-export" @click="exportExcel"><i class="fas fa-file-export"></i>导出 Excel</el-button>
       <el-button v-if="schema.importable && canEdit && can('add')" class="btn-import" @click="importExcel"><i class="fas fa-file-import"></i>导入 Excel</el-button>
+      <el-button v-if="schema.settle && canView('materialPayments')" v-hasPermi="['wuye:materialPayments:add']" class="outline-dark" @click="settle()"><i class="fas fa-calculator"></i>合并申请付款</el-button>
       <el-button v-if="schema.workflow" class="outline-dark" @click="showFlow()"><i class="fas fa-check-circle"></i>查看流程</el-button>
+      <div class="ledger-tools">
+        <el-button v-if="!auditView" text :aria-expanded="filtersVisible" @click="filtersVisible=!filtersVisible">
+          <el-icon><Filter/></el-icon>{{ filtersVisible ? '收起筛选' : filterCount ? '筛选 ('+filterCount+')' : '展开筛选' }}
+        </el-button>
+        <el-popover v-if="!compact" placement="bottom-end" trigger="click" :width="242">
+          <template #reference><el-button text><el-icon><Operation/></el-icon>显示列</el-button></template>
+          <div class="column-picker">
+            <header>显示列<el-button link @click="setHidden([])">恢复全部</el-button></header>
+            <el-checkbox v-for="col in columns" :key="col.key" :disabled="requiredColumn(col)"
+              :model-value="requiredColumn(col) || !hiddenColumns.includes(col.key)" @change="toggleColumn(col)">{{col.label}}</el-checkbox>
+            <small>仅影响当前台账显示，导出保留全部列。</small>
+          </div>
+        </el-popover>
+      </div>
     </div>
     <div v-if="compact" class="mobile-records">
       <p v-if="!rows.length" class="mobile-empty">暂无记录</p>
@@ -817,19 +946,19 @@ export default {
       </article>
     </div>
     <div v-else class="table-wrap" :class="{ 'empty-table': !rows.length }">
-      <el-table :data="rows" class="enterprise-table" height="100%" empty-text="暂无记录"
+      <el-table ref="ledgerTable" :data="rows" class="enterprise-table" height="100%" empty-text="暂无记录"
         :show-summary="rows.length > 0 && sumFields.length > 0" :summary-method="summaryMethod" @selection-change="selected = $event">
-        <el-table-column type="selection" width="42" v-if="schema.settle || (isAdmin() && canEdit && !schema.posting && !schema.editOnly)" />
-        <el-table-column type="index" label="序号" width="54" :index="index => (page - 1) * size + index + 1" />
+        <el-table-column type="selection" width="36" v-if="schema.settle || (isAdmin() && canEdit && !schema.posting && !schema.editOnly)" />
+        <el-table-column type="index" label="序号" width="46" :index="index => (page - 1) * size + index + 1" />
         <template v-for="column in columnGroups" :key="column.key">
           <el-table-column v-if="column.children" :label="column.label">
             <el-table-column v-for="child in column.children" :key="child.key" :prop="child.key" :label="child.label" :min-width="child.width" show-overflow-tooltip>
               <template #default="{ row }">{{ child.text(row) }}</template>
             </el-table-column>
           </el-table-column>
-          <el-table-column v-else :prop="column.key" :label="column.label" :min-width="column.width || (column.money ? 110 : column.key === 'month' ? 95 : column.key === 'status' ? 116 : 110)" :align="column.money ? 'right' : 'left'" show-overflow-tooltip>
+          <el-table-column v-else :prop="column.key" :label="column.label" :min-width="columnWidth(column)" :align="column.money ? 'right' : 'left'" show-overflow-tooltip>
             <template #default="{ row }">
-              <el-button v-if="column.link" link type="primary" class="table-link" @click="viewRecord(row)">{{ column.text(row) }}</el-button>
+              <el-button v-if="column.link" link type="primary" class="table-link" :title="column.text(row)" @click="viewRecord(row)">{{ column.text(row) }}</el-button>
               <el-button v-else-if="column.key === 'hasVoucher' && row.voucherName" link type="primary" @click="downloadAttachment(schema.key,row.id,'voucher',row.voucherName)">下载</el-button>
               <el-button v-else-if="schema.key === 'permissionSettings' && column.key === 'name'" link type="primary" @click="openRole(row)">{{ row.name }}</el-button>
               <span v-else-if="column.tag" class="state-tag" :class="statusType(row[column.key])">
@@ -840,7 +969,7 @@ export default {
             </template>
           </el-table-column>
         </template>
-        <el-table-column v-if="!auditView" label="操作" fixed="right" :width="schema.key === 'users' ? 226 : schema.workflow || ['propertyFees','roles','library'].includes(schema.key) ? 158 : 92">
+        <el-table-column v-if="!auditView" label="操作" fixed="right" :width="schema.key === 'users' ? 216 : schema.workflow || ['propertyFees','roles','library'].includes(schema.key) ? 148 : 78">
           <template #default="{ row }">
             <row-actions v-if="!auditView" :actions="rowActions" :row="row" />
           </template>
@@ -855,17 +984,21 @@ export default {
       </el-form>
       <template #footer><el-button @click="collection.visible=false">取消</el-button><el-button type="primary" :loading="collection.saving" @click="saveCollection">确认登记</el-button></template>
     </el-dialog>
-    <el-dialog v-model="receipt.visible" title="验收入库" destroy-on-close width="min(920px,95vw)" append-to-body>
+    <el-dialog v-model="receipt.visible" title="验收入库" class="receipt-dialog" align-center :close-on-click-modal="false" destroy-on-close width="min(920px,95vw)" append-to-body>
       <p>{{receipt.row?.orderNo}} · {{receipt.row?.category}}　计划 {{money(receipt.row?.amount)}} 元</p>
-      <el-table :data="receipt.items" border class="enterprise-table">
-        <el-table-column label="物资名称" prop="materialName" min-width="140" />
-        <el-table-column label="单位" prop="unit" />
-        <el-table-column label="收货数量" min-width="160"><template #default="{row}"><el-input-number v-model="row.actualQuantity" :min="0" :controls="false" /></template></el-table-column>
-        <el-table-column label="收货价格(元)" min-width="160"><template #default="{row}"><el-input-number v-model="row.actualPrice" :min="0" :precision="2" :controls="false" /></template></el-table-column>
-        <el-table-column label="收货总价(元)" min-width="120"><template #default="{row}">{{ money(num(row.actualQuantity)*num(row.actualPrice)) }}</template></el-table-column>
-      </el-table>
+      <div class="receipt-lines">
+        <div v-for="(row,i) in receipt.items" :key="i" class="receipt-item">
+          <div>
+            <b>{{i+1}}. {{row.materialName}} {{row.spec}}</b>
+            <small>计划 {{row.quantity}} {{row.unit}} × {{row.price}} 元</small>
+          </div>
+          <label>实收数量（{{row.unit}}）<el-input-number v-model="row.actualQuantity" :aria-label="'第 '+(i+1)+' 行实收数量'" :min="0" :controls="false" /></label>
+          <label>实收单价（元）<el-input-number v-model="row.actualPrice" :aria-label="'第 '+(i+1)+' 行实收单价'" :min="0" :controls="false" /></label>
+          <b>小计 {{receiptValue(row) == null ? '—' : money(receiptValue(row)/100)}} 元</b>
+        </div>
+      </div>
       <div class="receipt-proof">
-        <strong>本次实收 {{ money(receipt.items.reduce((sum,item)=>sum + Math.round(num(item.actualQuantity)*num(item.actualPrice)*100)/100,0)) }} 元</strong>
+        <strong>本次实收 {{ money(receipt.items.reduce((sum,item)=>sum + (receiptValue(item) || 0),0) / 100) }} 元</strong>
         <el-input v-model="receipt.note" placeholder="验收备注，如数量或价格差异" maxlength="500" />
         <label v-for="[kind,label] in [['delivery','送货单'],['receiptPhoto','收货照片']]" :key="kind">
           {{label}} <input type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx" @change="receipt.files[kind]=$event.target.files[0]" />
@@ -881,12 +1014,12 @@ export default {
     </el-dialog>
   </section>
 
-  <article v-else class="workspace-document ledger-editor" :data-module="schema.key">
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="130px" class="document-body enterprise-form" @submit.prevent>
+  <article v-else class="workspace-document ledger-editor" :inert="dialog.saving" :data-module="schema.key">
+    <el-form ref="formRef" :key="entryVersion" :model="form" :disabled="dialog.saving" :rules="rules" label-width="130px" class="document-body enterprise-form" @submit.prevent>
       <template v-for="section in formSections" :key="section.title">
         <div v-if="section.title !== '基本信息'" class="section-bar">{{ section.title }}</div>
         <div class="enterprise-form-grid">
-          <div v-for="field in section.fields" :key="field.key" :class="{ 'line-field': ['items','salaryLines','purchaseMulti'].includes(field.type), 'full-field': field.full || ['textarea', 'items', 'purchaseMulti', 'moduleSelection'].includes(field.type) }">
+          <div v-for="field in section.fields" :key="field.key" :data-field="field.key" :class="{ 'line-field': ['items','salaryLines','purchaseMulti'].includes(field.type), 'full-field': field.full || ['textarea','items','purchaseMulti','moduleSelection','password'].includes(field.type) }">
             <el-form-item :label="field.label" :prop="field.key">
               <el-select v-if="field.type === 'roleList'" multiple clearable filterable v-model="form[field.key]" :placeholder="field.key==='delegatedRoleIds' ? '留空不授予账号管理能力' : '不限制角色'">
                 <el-option v-for="role in roleChoices(field)" :key="role.id" :value="role.id" :label="role.name + (role.organizationType ? ' · ' + role.organizationType : '')" />
@@ -894,7 +1027,7 @@ export default {
               <el-checkbox v-else-if="field.type === 'checkbox'" v-model="form[field.key]" :aria-label="field.label" />
               <div v-else-if="field.type === 'salaryLines'" class="items-editor">
                 <div class="table-toolbar">
-                  <el-button class="btn-add" @click="field.type === 'items' ? addItem(field.key) : addPerson()"><i class="fas fa-plus"></i>新增</el-button>
+                  <el-button class="btn-add" @click="addPerson()"><i class="fas fa-plus"></i>新增</el-button>
                   <el-button class="btn-delete" @click="lines.del"><i class="fas fa-trash"></i>删除</el-button>
                   <el-button class="btn-export" @click="lines.download"><i class="fas fa-file-export"></i>导出Excel</el-button>
                   <el-button class="btn-import" @click="lines.upload"><i class="fas fa-file-import"></i>导入Excel</el-button>
@@ -913,33 +1046,25 @@ export default {
                 </el-table>
               </div>
               <!-- 物资清单 -->
-              <div v-else-if="field.type === 'items'" class="items-editor">
-                <div class="table-toolbar">
-                  <el-button class="btn-add" @click="field.type === 'items' ? addItem(field.key) : addPerson()"><i class="fas fa-plus"></i>新增</el-button>
-                  <el-button class="btn-delete" @click="lines.del"><i class="fas fa-trash"></i>删除</el-button>
-                  <el-button class="btn-export" @click="lines.download"><i class="fas fa-file-export"></i>导出Excel</el-button>
-                  <el-button class="btn-import" @click="lines.upload"><i class="fas fa-file-import"></i>导入Excel</el-button>
-                </div>
-                <el-table :data="form.items" class="enterprise-table" empty-text="暂无记录" show-summary :summary-method="() => ['','合计','','','','','','', money(itemsTotal(field.key)),'']" border @selection-change="rows => lines.selected.value = rows">
-                  <el-table-column type="selection" width="40" />
-                  <el-table-column type="index" label="序号" width="60" />
-                  <el-table-column label="物资分类" min-width="140"><template #default="{ row }"><el-select v-model="row.category" filterable allow-create><el-option v-for="option in ['米面油','肉蛋禽','蔬菜','食材调料','零售商品','设备设施','其他']" :key="option" :value="option" :label="option" /></el-select></template></el-table-column>
-                  <el-table-column label="物资名称" min-width="150"><template #default="{ row }"><el-input v-model="row.materialName" placeholder="请输入" /></template></el-table-column>
-                  <el-table-column label="规格型号" min-width="120"><template #default="{ row }"><el-input v-model="row.spec" placeholder="请输入" /></template></el-table-column>
-                  <el-table-column label="单位" width="100"><template #default="{ row }"><el-input v-model="row.unit" placeholder="斤/件" /></template></el-table-column>
-                  <el-table-column label="采购数量" width="130"><template #default="{ row }"><el-input-number v-model="row.quantity" :min="0" :controls="false" :precision="2" /></template></el-table-column>
-                  <el-table-column label="采购单价(元)" width="140"><template #default="{ row }"><el-input-number v-model="row.price" :min="0" :controls="false" :precision="2" /></template></el-table-column>
-                  <el-table-column label="计划金额(元)" width="130"><template #default="{ row }"><span class="money">{{ money(itemAmount(row)) }}</span></template></el-table-column>
-                  <el-table-column label="操作" width="80" fixed="right"><template #default="{ $index }"><el-button link type="danger" @click="removeItem(field.key, $index)">删除</el-button></template></el-table-column>
-                </el-table>
-              </div>
+              <purchase-items v-else-if="field.type === 'items'" :ref="setPurchaseEditor" :items="form.items"
+                @download="lines.download" @upload="lines.upload" />
               <!-- 结算收货单 -->
               <div v-else-if="field.type === 'purchaseMulti'" class="settle-field">
                                       <div class="receipt-filter">
-                    <label>采购编号</label><el-input v-model="receiptQuery" placeholder="请输入采购编号或物资名称" clearable @keyup.enter="receiptSearch=receiptQuery" @clear="receiptSearch=''" />
+                    <label>查收货单</label><el-input v-model="receiptQuery" placeholder="采购单号、入库单号或物资名称" clearable @keyup.enter="receiptSearch=receiptQuery" @clear="receiptSearch=''" />
                     <el-button type="primary" @click="receiptSearch=receiptQuery">筛选</el-button>
                   </div>
-                  <el-table :data="receiptLines" class="enterprise-table" border empty-text="暂无符合条件的已收货单">
+                  <div v-if="compact" class="receipt-options">
+                    <label v-for="order in receiptLines" :key="order.id">
+                      <input type="checkbox" v-model="form.purchaseIds" :value="order.id" :aria-label="order.orderNo">
+                      <span><b>{{order.orderNo}}</b> · {{order.category}}<br>{{order.materialName}}<br>
+                        <small>{{order.purchaseDate}}　{{relationName('supplier', order.supplierId)}}</small><br>
+                        未付 {{money(num(order.actualAmount)-num(order.paidAmount))}} 元
+                      </span>
+                    </label>
+                    <p v-if="!receiptLines.length">暂无符合条件的已收货单</p>
+                  </div>
+                  <el-table v-else :data="receiptLines" max-height="280" class="enterprise-table" border empty-text="暂无符合条件的已收货单">
                     <el-table-column width="40"><template #default="{row}"><input type="checkbox" v-model="form.purchaseIds" :value="row.id" :aria-label="row.orderNo" /></template></el-table-column>
                     <el-table-column type="index" label="序号" width="60" />
                     <el-table-column prop="orderNo" label="采购编号" min-width="150" />
@@ -983,7 +1108,7 @@ export default {
                 <el-button v-if="field.key === 'latitude'" class="btn-back" @click="chooseLocation">选择位置</el-button>
               </div>
               <el-input-number v-else-if="field.type === 'number'" v-model="form[field.key]" :disabled="field.calculated" :placeholder="field.placeholder || '请输入'" :min="field.min" :max="field.max" :precision="field.money ? 2 : undefined" :controls="false" />
-              <el-input v-else-if="field.type === 'textarea'" v-model="form[field.key]" type="textarea" :rows="4" />
+              <el-input v-else-if="field.type === 'textarea'" v-model="form[field.key]" type="textarea" :autosize="{minRows:2,maxRows:8}" />
               <div v-else-if="field.type === 'password'" class="password-entry">
                 <el-input v-model="form[field.key]" type="password" :placeholder="field.placeholder || '请输入密码'" autocomplete="new-password" show-password />
                 <el-button v-if="schema.key === 'users'" @click="generatePassword">生成随机密码</el-button>
@@ -1017,9 +1142,10 @@ export default {
       <div v-if="schema.formNote || schema.help" class="form-note">{{ schema.formNote || schema.help }}</div>
     </el-form>
     <footer class="document-footer">
-      <el-button v-if="schema.workflow && can('submit',form.projectId)" type="primary" class="btn-lg save-draft" :disabled="dialog.saving" @click="save(false)">保存</el-button>
+      <el-button v-if="schema.workflow && can('submit',form.projectId)" type="primary" class="btn-lg save-draft" :disabled="dialog.saving" @click="save(false)">保存草稿</el-button>
+      <el-button v-if="canContinue" class="btn-lg btn-next" :disabled="dialog.saving" @click="save(false,true)">保存并继续</el-button>
       <el-button type="primary" class="btn-lg" :loading="dialog.saving" @click="save(schema.workflow && can('submit',form.projectId))">{{ schema.workflow && !can('submit',form.projectId) ? '保存草稿' : schema.key === 'purchases' ? '提交采购事前审批' : schema.key === 'materialPayments' ? '提交收货付款事后审批' : schema.workflow ? '提交审批' : schema.posting ? '确认入账' : '保存' }}</el-button>
-      <el-button class="btn-print btn-lg" @click="printForm">打印</el-button>
+      <el-button class="btn-print btn-lg" :disabled="dialog.saving" @click="printForm">打印</el-button>
       <el-button class="btn-back btn-lg" :disabled="dialog.saving" @click="closeTab(editorTab.key)">返回</el-button>
     </footer>
   </article>

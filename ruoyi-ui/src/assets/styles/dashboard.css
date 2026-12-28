@@ -1,4 +1,4 @@
-.property-report { padding:28px var(--gutter) 32px; font-variant-numeric:tabular-nums }
+.property-report { padding:16px var(--gutter) 24px; font-variant-numeric:tabular-nums }
 .report-heading,.report-filter,.custom-period,.segments,.pair,.attention button,.collection-summary,.report-actions,.report-actions button,.inline-rate { display:flex; align-items:center }
 .report-heading,.pair { justify-content:space-between; gap:12px }
 .report-heading,.report-filter,.custom-period,.report-actions { flex-wrap:wrap }
@@ -9,11 +9,11 @@
 .segments button { padding:0 14px; min-height:30px; color:#525254; border-radius:8px }
 .segments button[aria-pressed=true] { color:#111; font-weight:550; box-shadow:0 1px 3px #0002; background:white }
 .segments button:hover { color:black }
-.report-summary { display:grid; grid-template-columns:1.16fr 1fr 1fr; margin-top:24px; border:1px solid var(--line); border-radius:20px; padding:24px 0; box-shadow:0 3px 12px #00000004 }
+.report-summary { display:grid; grid-template-columns:1.16fr 1fr 1fr; margin-top:14px; border:1px solid var(--line); border-radius:20px; padding:14px 0; box-shadow:0 3px 12px #00000004 }
 .report-summary article { padding:0 clamp(18px,2.1vw,36px); min-width:0 }
 .report-summary article + article { border-left:1px solid var(--line) }
 .property-report h2 small { font-size:13px; color:var(--muted); font-weight:400; margin-left:10px }
-.collection-summary,.report-summary article > .measure { min-height:119px; margin:5px 0 10px }
+.collection-summary,.report-summary article > .measure { min-height:96px; margin:5px 0 10px }
 .collection-summary { gap:clamp(14px,1.5vw,22px) }
 .collection-ring { position:relative; display:grid; place-content:center; text-align:center; width:96px; height:96px; flex:none }
 .collection-ring svg { position:absolute; inset:0; transform:rotate(-90deg); stroke-width:7; stroke:#ededee; fill:none }
@@ -26,17 +26,17 @@
 .pair { min-height:32px }
 .pair b { font-weight:550; font-size:15px }
 .attention h2 { margin-bottom:13px }
-.attention button { width:100%; gap:10px; text-align:left; height:61px; font-size:14px }
+.attention button { width:100%; gap:10px; text-align:left; height:52px; font-size:14px }
 .attention button + button { border-top:1px solid var(--line) }
 .attention small { display:block; font-size:12px; color:var(--muted) }
 .attention b { margin-left:auto; font-size:20px; font-weight:550 }
 .attention .el-icon { color:var(--muted); font-size:14px }
 .attention button:not(:disabled):hover span { text-decoration:underline; text-underline-offset:3px }
-.report-actions { gap:10px; margin-top:18px }
+.report-actions { gap:10px; margin-top:12px }
 .report-actions button { gap:8px; justify-content:center; padding:0 15px; height:38px; font-size:14px; background:#f3f3f5; border-radius:12px }
 .report-actions button:hover { background:#e8e8e9 }
 .report-actions .el-icon { font-size:17px }
-.report-detail { margin-top:36px }
+.report-detail { margin-top:22px }
 .report-detail .report-heading { margin-bottom:16px }
 .report-detail h2 { font-size:20px }
 .report-detail p { margin:14px 0 0; color:var(--muted); font-size:13px }
@@ -52,7 +52,7 @@
 }
 @media(max-width:840px) {
   .property-report { padding-block:20px }
-  .report-summary { grid-template-columns:1fr; padding:18px; margin-top:18px }
+  .report-summary { grid-template-columns:1fr; padding:18px; margin-top:12px }
   .report-summary article { padding:0 }
   .report-summary article + article { border:0; border-top:1px solid var(--line); padding:15px 0 0; margin-top:13px }
   .report-summary .attention { display:grid; grid-template-columns:repeat(3,1fr); gap:10px }

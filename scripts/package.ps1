@@ -20,7 +20,7 @@ $root = (Resolve-Path -LiteralPath .).Path
 $dest = New-Item -ItemType Directory -Path out -Force
 $archiveName = "XXX-property-ruoyi-$version.zip"
 $zip = Join-Path $dest.FullName $archiveName
-$guide = Join-Path $dest.FullName "若依版-先看这里.html"
+$guide = Join-Path $dest.FullName "若依版-$version-先看这里.html"
 $body = Join-Path $dest.FullName "guide-body-$version.html"
 (ConvertFrom-Markdown -Path docs/新手部署指南.md).Html | Set-Content -LiteralPath $body -Encoding utf8
 node scripts/create-guide.cjs $body $guide $Screenshots

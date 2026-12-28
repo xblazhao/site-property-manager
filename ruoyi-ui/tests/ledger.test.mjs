@@ -11,8 +11,7 @@ import { parse, compileTemplate } from 'vue/compiler-sfc'
 const root=fileURLToPath(new URL('../../',import.meta.url))
 const read = file => fs.readFileSync(root+file,'utf8')
 const java = read('ruoyi-wuye/src/main/java/com/ruoyi/wuye/service/BusinessService.java')
-const sql = ['V7__ruoyi_menu_and_identity','V9__search_and_access_version'].map(name=>
-  read('ruoyi-wuye/src/main/resources/db/migration/'+name+'.sql')).join('\n')
+const sql = read('ruoyi-wuye/src/main/resources/db/migration/V7__ruoyi_menu_and_identity.sql')
 const {schemas}=C
 const all=Array.from(sql.matchAll(/^(?:VALUES )?[(]\d+, *\d+, *\d+, *'([^']+)', *'(\w+)', *'([^']+)', *'C', *'([^']+)'/gm),
   ([,title,key,route,component])=>({title,key,route,component}))
@@ -20,7 +19,7 @@ const keys=all.map(menu=>menu.key)
 const modules = name => [...java.match(new RegExp(name + ' = Set[.]of[(]([^;]+)[)];'))[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
 test('menu matches the server module catalog and workflow flags', () => {
   const expected = [...modules('BUSINESS_MODULES'),...modules('SYSTEM_MODULES').filter(m=>m!=='workflowApprovals'),
-    ...modules('DASHBOARDS'),'search','todo','workflowFlow','approvalRecords'];
+    ...modules('DASHBOARDS'),'todo','workflowFlow','approvalRecords'];
   assert.deepEqual(keys.slice().sort(), expected.sort());
   assert.equal(new Set(all.map(node => node.route)).size, all.length);
   assert.deepEqual(Object.keys(schemas).filter(k=>schemas[k].workflow).sort(), modules('WORKFLOW_MODULES').sort());
@@ -30,7 +29,7 @@ test('menu matches the server module catalog and workflow flags', () => {
 });
 
 test('all ledgers resolve their form, filters and columns', () => {
-  for (const entry of all.filter(item => !['search','todo','propertyDashboard','workflowFlow','approvalRecords'].includes(item.key))) {
+  for (const entry of all.filter(item => !['todo','propertyDashboard','workflowFlow','approvalRecords'].includes(item.key))) {
     const schema = schemas[entry.key];
     assert.equal(schema.title, entry.title);
     const fieldNames = schema.fields.map(f=>f.key);
@@ -59,7 +58,7 @@ test('both building and construction site workflows use project-scoped data', ()
 
 
 test('every database route resolves to a compiled Vue page with native list permissions',()=>{
-  assert.equal(keys.length,40)
+  assert.equal(keys.length,39)
   for(const page of all){
     assert.ok(read('ruoyi-ui/src/views/'+page.component+'.vue').includes('<template>'),page.key)
     assert.ok(sql.includes("'wuye:"+page.key+":access'"),page.key)

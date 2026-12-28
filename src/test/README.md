@@ -37,28 +37,27 @@ $env:DB_URL='jdbc:mysql://127.0.0.1:3306/wuye_test_http?serverTimezone=Asia/Shan
 | --- | --- |
 | BusinessServiceMySqlIT | 分级开户、跨组织限制、兼岗保护、权限回收、按钮按项目授权、资料角色限制、审批版本、工单巡检、收费、宿舍、库存与财务 |
 | ProductionInitializationMySqlIT | 正式空库、实名经办、独立审批、工资、凭证、流程版本和重启后原审批记录 |
-| RuoYiPropertyMySqlIT | 启动真实 Spring 上下文，使用 MockMvc 和 Spring Security 过滤链，核对 40 个入口、列表分页、收货前置校验、两次审批、驳回重提、附件和动态去重 |
+| RuoYiPropertyMySqlIT | 启动真实 Spring 上下文，使用 MockMvc 和 Spring Security 过滤链，核对 39 个入口、列表分页、收货前置校验、两次审批、驳回重提、附件和动态去重 |
 
 ### 中间件联调
 
-另设专用测试 Redis 数据库、RabbitMQ vhost、签名密钥及全新 ES 索引。先按 [中间件手册](../../docs/若依架构与中间件.md) 配好测试端点与认证环境变量。不要与正在使用的实例共用 vhost 或索引。
+另设专用测试 Redis 数据库、RabbitMQ vhost 及签名密钥。先按 [中间件手册](../../docs/若依架构与中间件.md) 配好测试端点与认证环境变量。不要与正在使用的实例共用 vhost。
 
 ```powershell
 $env:RUOYI_TOKEN_STORE='redis'
 $env:WUYE_MQ_ENABLED='true'
 $env:RABBITMQ_VHOST='/wuye_test_01'
-$env:WUYE_ES_ENABLED='true'
-$env:WUYE_ES_INDEX='wuye-isolated-test-01'
 $env:DB_URL='jdbc:mysql://127.0.0.1:3306/wuye_test_services?serverTimezone=Asia/Shanghai'
 .\mvnw.cmd "-Dtest=RuoYiPropertyMySqlIT" test
 ```
 
-启用 Redis 时测试会使用相同请求标识再次写入并断言返回 409。启用 ES 时要求同步完成且响应引擎是 Elasticsearch，不能仅依赖本地回退通过。MQ 启用时等待真实消费者落库后再校验三条采购动态。测试完成后由维护者清理本次创建的专用测试资源。
+启用 Redis 时测试会使用相同请求标识再次写入并断言返回 409。MQ 启用时等待真实消费者落库后再校验三条采购动态。测试完成后由维护者清理本次创建的专用测试资源。
 
 ## 浏览器和升级验证
 
 1. 用 Vite 开发服务器、生产 dist 各执行一次。管理员打开运营看板，切换 ECharts 图表和项目类型，验证数值。检查所有菜单和新增表单，在手机宽度测试侧栏、搜索和列表。
 2. 工地后勤申请采购，独立审核人批准，后勤实际收货，财务按实收金额发起第二次审批。终审前后分别记录库存、累计付款和资金余额。验证资料和凭证下载。
-3. 在另一项目用物业客服角色搜索同一商品，应无越权结果。搜索本项目工单可以打开详情。检查兼岗账号只有授权项目可执行受限操作。
-4. 在隔离环境停止 ES、Redis、RabbitMQ，分别确认授权检索回退、认证失败和通知待投递。恢复后核对索引、会话重新登录和通知唯一性。
+3. 在另一项目用物业客服访问采购台账，应返回 403。通过业务动态查看授权工单，确认打开正确记录。检查兼岗账号只有授权项目可执行受限操作。
+4. 在隔离环境停止 Redis、RabbitMQ，分别确认认证失败和通知待投递。恢复后核对会话重新登录和通知唯一性。
 5. 用 2.0.0 创建含旧账号、岗位、待批采购单和附件的测试库，停写备份后启动新版。统计四张目录表加剩余业务表的总数，验证旧账号登录、审批继续办理、附件字节一致。
+6. 3.0 含有历史单据时，使用仅有新手手册权限的应用账号升级。确认旧单据和用户数量、业务台账权限保持不变，旧同步队列已清空，账户不会获得额外授权。分别使用 1366 × 768、390 × 844 查看采购和付款，核对回车换格、按行校验、连续保存以及关闭时的提示。
